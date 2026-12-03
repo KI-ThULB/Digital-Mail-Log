@@ -43,8 +43,18 @@ async function request(path, { method = 'GET', body, headers = {}, raw = false, 
     headers: body && !raw ? { 'Content-Type': 'application/json', ...headers } : headers,
     body: raw ? body : body ? JSON.stringify(body) : undefined,
     credentials: 'same-origin',
+    // Eine abgelaufene Anmeldung leitet der Webserver zur Anmeldeseite um. Gefolgt
+    // wird dem nicht: sonst sah das wie „ohne Netz“ aus, und niemand meldete
+    // sich neu an.
+    redirect: 'manual',
     signal,
   });
+  if (response.type === 'opaqueredirect') {
+    throw new ApiError(401, {
+      error: 'Die Anmeldung ist abgelaufen. Bitte die Seite neu laden und anmelden.',
+      code: 'session_expired',
+    });
+  }
   const type = response.headers.get('content-type') || '';
   if (!response.ok) {
     let payload = null;
@@ -111,11 +121,35 @@ export function fieldsOf(entry) {
 /**
  * Überträgt die Warteschlange.
  *
- * @returns {Promise<{sent:number, conflicts:Array, rejected:Array, offline:boolean}>}
+ * Läuft bereits eine Übertragung, wird auf sie gewartet statt eine zweite zu
+ * beginnen. Anlass: Start, Rückkehr in den Vordergrund, „online“ und das
+ * Speichern lösen jeweils eine Übertragung aus, oft im selben Augenblick.
+ * Dieselbe Warteschlange ging dann doppelt hinaus; die zweite Berichtigung traf
+ * auf die eben gespeicherte Fassung und meldete einen Konflikt, den es nicht
+ * gab, eine doppelte Stornierung „bereits storniert“. Gefunden im Chaos-Lauf.
+ *
+ * @returns {Promise<{sent:number, conflicts:Array, rejected:Array, offline:boolean, error?:string}>}
  */
-export async function flushQueue({ onProgress } = {}) {
+let laufend = null;
+
+export function flushQueue(options = {}) {
+  if (!laufend) {
+    laufend = uebertragen(options).finally(() => {
+      laufend = null;
+    });
+  }
+  return laufend;
+}
+
+async function uebertragen({ onProgress } = {}) {
   const queued = await store.queue();
-  if (!queued.length) return { sent: 0, conflicts: [], rejected: [], offline: false };
+  if (!queued.length) {
+    // Auch ohne offene Vorgänge können Fotos warten, deren Übertragung zuvor an
+    // einer Störung scheiterte. Vorher gingen sie erst mit der nächsten
+    // Erfassung hinaus – nach einem Funkloch am Nachmittag also am Folgetag.
+    if (navigator.onLine) await flushPhotos().catch(() => 0);
+    return { sent: 0, conflicts: [], rejected: [], offline: false };
+  }
   if (!navigator.onLine) return { sent: 0, conflicts: [], rejected: [], offline: true };
 
   const operations = queued.map((item) => ({
@@ -130,16 +164,31 @@ export async function flushQueue({ onProgress } = {}) {
   let response;
   try {
     response = await api.sync(operations);
+    // Eine Antwort ohne Ergebnisliste (etwa eine Fehlerseite des Webservers mit
+    // Status 200) ist keine Bestätigung. Vorher brach die Übertragung hier mit
+    // einem Skriptfehler ab.
+    if (!response || !Array.isArray(response.results)) {
+      throw new ApiError(502, { error: 'Unerwartete Antwort des Servers.', code: 'bad_response' });
+    }
   } catch (error) {
     await Promise.all(queued.map((item) => store.markAttempt(item.ref, error.message)));
-    return { sent: 0, conflicts: [], rejected: [], offline: true, error: error.message };
+    // Nur ein Netzfehler heißt „ohne Netz“. Eine Antwort des Servers – auch eine
+    // abgelaufene Anmeldung oder eine belegte Datenbank – wird als solche benannt.
+    return { sent: 0, conflicts: [], rejected: [], offline: !(error instanceof ApiError), error: error.message };
   }
 
   const conflicts = [];
   const rejected = [];
+  const deferred = [];
   let sent = 0;
   for (const result of response.results) {
     const ref = result.client_ref;
+    if (result.status === 'retry') {
+      // Vorübergehend nicht verarbeitet (Datenbank belegt, Fotoablage fort). Kein
+      // Fehler der Erfassung, sie geht beim nächsten Mal hinaus.
+      deferred.push(result);
+      continue;
+    }
     if (result.status === 'ok') {
       sent += 1;
       await store.dequeue(ref);
@@ -158,12 +207,22 @@ export async function flushQueue({ onProgress } = {}) {
   }
 
   await flushPhotos();
-  return { sent, conflicts, rejected, offline: false };
+  const error = deferred.length ? deferred[0].message : undefined;
+  return { sent, conflicts, rejected, offline: false, error };
 }
 
-/** Lädt Belegfotos nach, sobald ihr Eintrag auf dem Server angekommen ist. */
+/**
+ * Lädt Belegfotos nach, sobald ihr Eintrag auf dem Server angekommen ist.
+ *
+ * Ein vom Server abgewiesenes Foto (falsches Format, zu groß) bleibt mit seiner
+ * Rückmeldung auf dem Gerät stehen und wird nicht erneut versucht. Anlass:
+ * Vorher brach die Schleife bei jeder Abweisung ab, und das abgewiesene Foto
+ * stand beim nächsten Mal wieder vorn. Alle Fotos dahinter kamen nie an.
+ * Abgebrochen wird nur bei Störungen, die alle Fotos gleich treffen: kein Netz,
+ * Serverfehler, keine Anmeldung.
+ */
 export async function flushPhotos() {
-  const pending = await store.pendingPhotos();
+  const pending = (await store.pendingPhotos()).filter((photo) => !photo.error);
   let uploaded = 0;
   for (const photo of pending) {
     const entry = await store.getEntry(photo.entry_id);
@@ -177,13 +236,19 @@ export async function flushPhotos() {
       await store.putPhoto({ ...photo, uploaded: 1, blob: photo.blob });
       uploaded += 1;
     } catch (error) {
-      if (error instanceof ApiError && error.status === 422) {
+      if (error instanceof ApiError && dauerhaftAbgewiesen(error.status)) {
         await store.putPhoto({ ...photo, error: error.message });
+        continue;
       }
       break;
     }
   }
   return uploaded;
+}
+
+/** 4xx außer Anmeldung, Zeitüberschreitung und Drosselung: am Foto selbst gelegen. */
+function dauerhaftAbgewiesen(status) {
+  return status >= 400 && status < 500 && ![401, 403, 408, 429].includes(status);
 }
 
 /** Holt den Serverstand und legt ihn lokal ab, ohne offene Erfassungen zu verwerfen. */

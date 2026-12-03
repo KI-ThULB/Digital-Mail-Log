@@ -2,6 +2,12 @@
 <html lang="de">
   <head>
     <meta charset="utf-8" />
+    <!-- Zweiter Riegel, falls der Webserver die Richtlinie nicht mitsendet.
+         Gleichlautend mit postbuch/server.py; frame-ancestors wirkt nur als Kopffeld. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self'; font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Digitales Postbuch</title>
     <meta name="description" content="Erfassung von Posteingängen und Postausgängen" />

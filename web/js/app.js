@@ -1769,6 +1769,7 @@ async function synchronise({ quiet = false } = {}) {
   if (!quiet) {
     if (result.offline) notice('Keine Verbindung. Die Erfassungen bleiben gespeichert und gehen später hinaus.');
     else if (result.rejected.length) notice(`Zurückgewiesen: ${result.rejected[0].message}`, 'error');
+    else if (result.error) notice(`${result.error} Die Erfassungen bleiben gespeichert.`, 'error');
     else if (result.sent) flash(`${result.sent} Vorgang${result.sent > 1 ? 'änge' : ''} übertragen.`);
     else notice('');
   }

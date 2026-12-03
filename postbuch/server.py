@@ -30,6 +30,41 @@ WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
 
 _NO_CACHE = {".html", ".js", ".mjs", ".css", ".webmanifest", ".json"}
 
+# Sicherheitsrichtlinie der Web-App. Dieselbe Zeile gehört in die Einrichtung
+# des Webservers, der ``web/`` im Betrieb ausliefert (docs/BETRIEB.md, Punkt 4).
+#
+# * Skripte nur vom eigenen Ursprung. ``wasm-unsafe-eval`` braucht die lokale
+#   Texterkennung, die WebAssembly übersetzt; ``eval`` selbst bleibt verboten.
+# * Bilder auch aus ``blob:`` und ``data:``: Vorschaubilder entstehen im Gerät.
+# * ``frame-ancestors 'none'``: keine Einbettung in fremde Seiten, damit niemand
+#   die Knöpfe „Stornieren“ oder „Speichern“ unter einer Attrappe auslösen kann.
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self' 'wasm-unsafe-eval'; "
+    "worker-src 'self'; "
+    "connect-src 'self'; "
+    "img-src 'self' blob: data:; "
+    "media-src 'self' blob:; "
+    "style-src 'self'; "
+    "font-src 'self'; "
+    "manifest-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'; "
+    "frame-ancestors 'none'"
+)
+
+STATIC_SECURITY_HEADERS = (
+    ("Content-Security-Policy", CONTENT_SECURITY_POLICY),
+    ("X-Content-Type-Options", "nosniff"),
+    ("X-Frame-Options", "DENY"),
+    ("Referrer-Policy", "no-referrer"),
+    ("Cross-Origin-Opener-Policy", "same-origin"),
+    # Kamera ja, Mikrofon und Standort nein: Diktat ist zurückgestellt (E05), und
+    # Anschriften werden nicht über den Standort ermittelt (E14).
+    ("Permissions-Policy", "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"),
+)
+
 
 class StaticFiles:
     """Liefert die Web-App aus; alles unter ``/api/`` geht an die Anwendung."""
@@ -43,18 +78,20 @@ class StaticFiles:
         if path.startswith("/api/"):
             return self.app(environ, start_response)
         if environ.get("REQUEST_METHOD", "GET") not in ("GET", "HEAD"):
-            start_response("405 Method Not Allowed", [("Content-Type", "text/plain")])
+            start_response("405 Method Not Allowed", [("Content-Type", "text/plain"), *STATIC_SECURITY_HEADERS])
             return [b"Nur GET."]
 
         relative = path.lstrip("/") or "index.html"
         target = (self.root / relative).resolve()
-        if not str(target).startswith(str(self.root)):
-            start_response("403 Forbidden", [("Content-Type", "text/plain")])
+        # Vorher ein Vergleich der Zeichenketten: „/x/web“ ließ auch „/x/web-alt“
+        # durch, erreichbar über „/../web-alt/…“.
+        if not target.is_relative_to(self.root):
+            start_response("403 Forbidden", [("Content-Type", "text/plain"), *STATIC_SECURITY_HEADERS])
             return [b"Ausserhalb des Web-Verzeichnisses."]
         if target.is_dir():
             target = target / "index.html"
         if not target.is_file():
-            start_response("404 Not Found", [("Content-Type", "text/plain; charset=utf-8")])
+            start_response("404 Not Found", [("Content-Type", "text/plain; charset=utf-8"), *STATIC_SECURITY_HEADERS])
             return [f"Nicht gefunden: {path}".encode("utf-8")]
 
         data = target.read_bytes()
@@ -71,11 +108,17 @@ class StaticFiles:
         ]
         if target.name == "sw.js":
             headers.append(("Service-Worker-Allowed", "/"))
+        headers.extend(STATIC_SECURITY_HEADERS)
         start_response("200 OK", headers)
         return [] if environ.get("REQUEST_METHOD") == "HEAD" else [data]
 
 
 class _Handler(WSGIRequestHandler):
+    # Der Entwicklungsserver bedient eine Anfrage nach der anderen. Ohne Frist
+    # hielt ein einziger abgebrochener Upload – angekündigte Länge, aber nie
+    # gesendet – den ganzen Server an. Gefunden im Chaos-Lauf.
+    timeout = 30
+
     def log_message(self, fmt, *args):  # kürzere Protokollzeilen
         print(f"{self.address_string()} {fmt % args}")
 

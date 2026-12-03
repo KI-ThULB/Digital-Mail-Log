@@ -39,6 +39,8 @@ __all__ = [
     "format_postage",
     "normalise",
     "new_id",
+    "check_id",
+    "clean_text",
 ]
 
 
@@ -75,12 +77,35 @@ _MAX_TEXT = 4000
 _MAX_SHORT = 256
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _POSTAGE = re.compile(r"[0-9]{1,9}(?:[,.][0-9]{1,2})?")
+_SURROGATE = re.compile(r"[\ud800-\udfff]")
+# Technische Kennungen: so, wie das Gerät sie vergibt (UUID), mit Spielraum für
+# sprechende Kennungen in Tests und Einspielungen. Kein Punkt, kein Schrägstrich,
+# keine Steuerzeichen – die Kennung eines Fotos wird zum Dateinamen.
+_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 _WHITESPACE = re.compile(r"\s+")
 
 
 def new_id() -> str:
     """Technische Kennung. Wird auf dem Erfassungsgerät vergeben, auch offline."""
     return str(uuid4())
+
+
+def check_id(value: object, name: str = "Kennung") -> str:
+    """Prüft eine technische Kennung, die von außen kommt.
+
+    Anlass: Die Kennung eines Belegfotos wird zum Dateinamen in der
+    Fotoablage. Ungeprüft ließ sich mit „../“ oder einem absoluten Pfad
+    außerhalb der Ablage schreiben und mit „./<fremde Kennung>“ ein fremdes
+    Belegfoto überschreiben. Kennungen anderer Art (Liste, Objekt, Zahl)
+    führten in der Datenbank zu Serverfehlern, die eine ganze Warteschlange
+    blockierten. Gefunden im Chaos-Lauf, siehe ``docs/SICHERHEIT.md``.
+    """
+    if not isinstance(value, str) or not _ID.fullmatch(value):
+        raise ValidationError(
+            f"{name} ist ungültig: erlaubt sind Buchstaben, Ziffern, Bindestrich und "
+            "Unterstrich, höchstens 64 Zeichen."
+        )
+    return value
 
 
 def parse_postage(value: str) -> int | None:
@@ -133,10 +158,19 @@ def _clean(value: object, name: str, *, limit: int = _MAX_TEXT) -> str:
     text = value.replace("\r\n", "\n").replace("\r", "\n")
     if _CONTROL.search(text):
         raise ValidationError(f"Feld {name} enthält Steuerzeichen.")
+    if _SURROGATE.search(text):
+        # Einzelne Ersatzzeichen lassen sich nicht als UTF-8 speichern. Ungeprüft
+        # scheiterte daran erst die Datenbank, mit Serverfehler statt Hinweis.
+        raise ValidationError(f"Feld {name} enthält ungültige Zeichen.")
     text = "\n".join(line.strip() for line in text.split("\n")).strip()
     if len(text) > limit:
         raise ValidationError(f"Feld {name} ist zu lang (höchstens {limit} Zeichen).")
     return text
+
+
+def clean_text(value: object, name: str, *, limit: int = _MAX_TEXT) -> str:
+    """Öffentliche Fassung der Textprüfung für Speicherung und Schnittstelle."""
+    return _clean(value, name, limit=limit)
 
 
 @dataclass(frozen=True)

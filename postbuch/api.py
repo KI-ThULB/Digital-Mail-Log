@@ -20,8 +20,10 @@ from __future__ import annotations
 import csv
 import io
 import json
+import logging
 import os
 import re
+import sqlite3
 from datetime import date, datetime, timezone
 from urllib.parse import parse_qs
 
@@ -34,15 +36,42 @@ from .domain import (
     NotFound,
     ValidationError,
     VersionConflict,
+    check_id,
     format_postage,
     new_id,
     parse_iso_date,
 )
-from .storage import MAX_PHOTO_BYTES, Store
+from .storage import MAX_PHOTO_BYTES, IntegrityProblem, Store, StorageUnavailable, is_transient
 
-__all__ = ["Application", "create_app"]
+__all__ = ["Application", "create_app", "SECURITY_HEADERS"]
+
+log = logging.getLogger("postbuch")
 
 MAX_BODY = MAX_PHOTO_BYTES + 64 * 1024
+# JSON ist Text: 200 Vorgänge mit großzügigen Feldern passen in wenige hundert
+# Kilobyte. Zwölf Megabyte JSON zu zerlegen, band den Server ohne Anlass.
+MAX_JSON_BODY = 4 * 1024 * 1024
+MAX_QUERY_CHARS = 500
+
+# Kopffelder jeder Antwort der Schnittstelle. Die Antworten sind Daten, keine
+# Seiten: nichts davon darf als Dokument laufen, eingebettet oder mit einer
+# Herkunftsangabe an Dritte weitergereicht werden.
+SECURITY_HEADERS = (
+    ("X-Content-Type-Options", "nosniff"),
+    ("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; sandbox"),
+    ("X-Frame-Options", "DENY"),
+    ("Referrer-Policy", "no-referrer"),
+    ("Cross-Origin-Resource-Policy", "same-origin"),
+)
+
+# Werte, mit denen der Browser eine Anfrage als von der eigenen Seite stammend
+# kennzeichnet. „same-site“ genügt nicht: unter uni-jena.de liegen auch Seiten,
+# die nicht zur Anwendung gehören.
+_OWN_FETCH_SITES = {"same-origin", "none"}
+_STATE_CHANGING = {"POST", "PUT", "PATCH", "DELETE"}
+# Zeichen, mit denen Excel und LibreOffice eine Zelle als Formel lesen.
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+_ACTOR = re.compile(r"[^\x00-\x1f\x7f]{1,128}")
 
 ROLES = ("lesen", "erfassen", "verwalten")
 _RIGHTS = {
@@ -86,6 +115,14 @@ class Application:
         try:
             status, headers, body = self._handle(environ)
         except ApiError as exc:
+            if exc.status in (401, 403):
+                log.warning(
+                    "Zugriff abgewiesen (%s): %s %s – %s",
+                    exc.status,
+                    environ.get("REQUEST_METHOD"),
+                    environ.get("PATH_INFO"),
+                    exc.message,
+                )
             status, headers, body = self._error(exc.status, exc.message, **exc.extra)
         except ValidationError as exc:
             status, headers, body = self._error(422, str(exc))
@@ -93,12 +130,29 @@ class Application:
             status, headers, body = self._error(409, str(exc), code="version_conflict")
         except NotFound as exc:
             status, headers, body = self._error(404, str(exc))
+        except (StorageUnavailable, sqlite3.OperationalError) as exc:
+            if isinstance(exc, sqlite3.OperationalError) and not is_transient(exc):
+                log.exception("Datenbankfehler bei %s %s", environ.get("REQUEST_METHOD"),
+                              environ.get("PATH_INFO"))
+                status, headers, body = self._error(500, "Unerwarteter Serverfehler.")
+            else:
+                # Vorübergehend: gesperrte Datenbank, fehlende Fotoablage. Der
+                # Vorgang bleibt auf dem Gerät und gelingt beim nächsten Versuch.
+                log.warning("Vorübergehend nicht verfügbar: %s", exc)
+                status, headers, body = self._error(
+                    503, str(exc) if isinstance(exc, StorageUnavailable)
+                    else "Die Datenbank ist vorübergehend belegt. Bitte gleich noch einmal.",
+                    code="retry",
+                )
+                headers = [*headers, ("Retry-After", "5")]
+        except IntegrityProblem as exc:
+            log.error("Unstimmigkeit in der Ablage: %s", exc)
+            status, headers, body = self._error(500, str(exc), code="integrity")
         except Exception:  # pragma: no cover - unerwartete Fehler
-            import traceback
-
-            traceback.print_exc()
+            log.exception("Unerwarteter Fehler bei %s %s", environ.get("REQUEST_METHOD"),
+                          environ.get("PATH_INFO"))
             status, headers, body = self._error(500, "Unerwarteter Serverfehler.")
-        headers = [*headers, ("X-Content-Type-Options", "nosniff")]
+        headers = [*headers, *SECURITY_HEADERS]
         start_response(status, headers)
         return [body]
 
@@ -115,6 +169,8 @@ class Application:
             return self._json(200, {"status": "ok", "schema": "v1"})
 
         actor, rights = self._identify(environ)
+        if method in _STATE_CHANGING:
+            self._same_origin_only(environ)
         query = parse_qs(environ.get("QUERY_STRING", ""), keep_blank_values=False)
 
         if route == "/session" and method == "GET":
@@ -150,6 +206,13 @@ class Application:
             handler = methods.get(method)
             if handler is None:
                 raise ApiError(405, f"{method} ist auf {route} nicht zulässig.")
+            # Kennungen im Pfad sind Teil des Dateinamens oder des Kopffelds
+            # einer Antwort. Was nicht wie eine Kennung aussieht, gibt es nicht.
+            for value in match.groups():
+                try:
+                    check_id(value)
+                except ValidationError as exc:
+                    raise NotFound("Unbekannte Kennung.") from exc
             return handler(environ, actor, rights, query, *match.groups())
         raise ApiError(404, "Unbekannter Pfad.")
 
@@ -157,7 +220,11 @@ class Application:
 
     def _identify(self, environ) -> tuple[str, set]:
         raw = environ.get(self.user_header) or ""
-        actor = raw.strip()[:128]
+        actor = raw.strip()
+        if actor and not _ACTOR.fullmatch(actor):
+            # Früher still auf 128 Zeichen gekürzt: zwei verschiedene Kennungen
+            # konnten so zu einer werden. Steuerzeichen gelangten in die Historie.
+            raise ApiError(401, "Die übergebene Benutzerkennung ist ungültig.")
         if not actor:
             if self.development_user is None:
                 raise ApiError(
@@ -170,6 +237,23 @@ class Application:
         if role not in _RIGHTS:
             raise ApiError(403, f"Unbekannte Rolle für {actor}.")
         return actor, set(_RIGHTS[role])
+
+    @staticmethod
+    def _same_origin_only(environ) -> None:
+        """Schreibende Anfragen nur von der eigenen Seite.
+
+        Anlass (CSRF): Die Anmeldung hängt am Sitzungscookie des vorgelagerten
+        Webservers. Eine fremde Seite konnte deshalb im Namen einer angemeldeten
+        Person Einträge anlegen, etwa mit einem Formular, das JSON als
+        ``text/plain`` sendet. Zwei Riegel: Moderne Browser kennzeichnen mit
+        ``Sec-Fetch-Site``, woher eine Anfrage stammt. Unabhängig davon nimmt
+        die Schnittstelle JSON nur mit ``Content-Type: application/json`` an –
+        diese Angabe kann eine fremde Seite ohne Zustimmung des Servers nicht
+        setzen.
+        """
+        site = (environ.get("HTTP_SEC_FETCH_SITE") or "").strip().lower()
+        if site and site not in _OWN_FETCH_SITES:
+            raise ApiError(403, "Schreibende Anfragen sind nur von der Anwendung selbst zulässig.")
 
     @staticmethod
     def _require(rights: set, needed: str) -> None:
@@ -194,7 +278,8 @@ class Application:
     def _create_entry(self, environ, actor, rights, query, *args):
         self._require(rights, "write")
         payload = self._body_json(environ)
-        entry_id = payload.pop("id", None) or new_id()
+        entry_id = payload.pop("id", None)
+        entry_id = check_id(entry_id, "Kennung der Sendung") if entry_id not in (None, "") else new_id()
         local_date = parse_iso_date(payload.pop("local_date", None)) or _today()
         fields = Fields.from_dict(payload)
         entry = self.store.create_entry(fields, actor, local_date=local_date, entry_id=entry_id)
@@ -215,7 +300,7 @@ class Application:
         payload.pop("id", None)
         fields = Fields.from_dict(payload)
         entry = self.store.update_entry(
-            entry_id, fields, actor, expected_version=expected, reason=str(reason or "")
+            entry_id, fields, actor, expected_version=expected, reason=_text(reason)
         )
         return self._json(200, entry.as_dict(with_history=True))
 
@@ -226,7 +311,7 @@ class Application:
         if not isinstance(expected, int):
             raise ApiError(400, "expected_version fehlt.")
         entry = self.store.cancel_entry(
-            entry_id, actor, expected_version=expected, reason=str(payload.get("reason", ""))
+            entry_id, actor, expected_version=expected, reason=_text(payload.get("reason"))
         )
         return self._json(200, entry.as_dict(with_history=True))
 
@@ -251,11 +336,14 @@ class Application:
         self._require(rights, "read")
         photo = self.store.get_photo(photo_id)
         data = self.store.photo_bytes(photo_id)
+        # Bilder zeigt der Browser an; ein PDF wird heruntergeladen, statt im
+        # Ursprung der Anwendung mit seinen eigenen Skripten zu laufen.
+        disposition = "attachment" if photo.media_type == "application/pdf" else "inline"
         headers = [
             ("Content-Type", photo.media_type),
             ("Content-Length", str(len(data))),
             ("Cache-Control", "private, max-age=0, no-store"),
-            ("Content-Disposition", f'inline; filename="{photo.id}"'),
+            ("Content-Disposition", f'{disposition}; filename="{check_id(photo.id)}"'),
         ]
         return "200 OK", headers, data
 
@@ -274,13 +362,17 @@ class Application:
     def _save_contact(self, environ, actor, rights, query, *args):
         self._require(rights, "write")
         payload = self._body_json(environ)
+        aliases = payload.get("aliases") or []
+        if not isinstance(aliases, list) or not all(isinstance(a, str) for a in aliases):
+            raise ValidationError("aliases muss eine Liste von Texten sein.")
+        contact_id = payload.get("id")
         contact = Contact(
-            id=str(payload.get("id") or new_id()),
+            id=check_id(contact_id, "Kennung des Kontakts") if contact_id else new_id(),
             name=payload.get("name", ""),
             organisation=payload.get("organisation", ""),
             address=payload.get("address", ""),
-            aliases=tuple(payload.get("aliases") or ()),
-            internal=bool(payload.get("internal")),
+            aliases=tuple(aliases),
+            internal=payload.get("internal") is True,
             psp_element=payload.get("psp_element"),
         )
         return self._json(201, self.store.save_contact(contact, actor).as_dict())
@@ -351,7 +443,8 @@ class Application:
         for entry in entries:
             f = entry.current.fields
             writer.writerow(
-                [
+                _cell(value)
+                for value in [
                     entry.number or "",
                     "Eingang" if f.direction == "incoming" else "Ausgang",
                     f.shipment_date.isoformat() if f.shipment_date else "",
@@ -402,37 +495,58 @@ class Application:
         if len(operations) > 200:
             raise ApiError(413, "Höchstens 200 Vorgänge je Übertragung.")
         results = []
+        unavailable = None
         for index, operation in enumerate(operations):
             reference = None
+            if unavailable is not None:
+                # Nach einer vorübergehenden Störung nichts mehr anfangen: die
+                # Reihenfolge der Warteschlange bleibt so erhalten.
+                if isinstance(operation, dict):
+                    reference = operation.get("client_ref") or operation.get("id")
+                results.append(
+                    {"index": index, "client_ref": _plain_ref(reference), "status": "retry",
+                     "message": unavailable}
+                )
+                continue
             try:
                 if not isinstance(operation, dict):
                     raise ValidationError("Vorgang muss ein Objekt sein.")
-                reference = operation.get("client_ref") or operation.get("id")
+                reference = _plain_ref(operation.get("client_ref") or operation.get("id"))
                 kind = operation.get("op")
-                data = dict(operation.get("data") or {})
+                data = operation.get("data") or {}
+                if not isinstance(data, dict):
+                    raise ValidationError("data muss ein Objekt sein.")
+                data = dict(data)
                 if kind == "create":
-                    entry_id = operation.get("id") or new_id()
+                    entry_id = operation.get("id")
+                    entry_id = (
+                        check_id(entry_id, "Kennung der Sendung")
+                        if entry_id not in (None, "") else new_id()
+                    )
                     local_date = parse_iso_date(data.pop("local_date", None)) or _today()
                     entry = self.store.create_entry(
                         Fields.from_dict(data), actor, local_date=local_date, entry_id=entry_id
                     )
                 elif kind == "update":
                     expected = operation.get("expected_version")
-                    if not isinstance(expected, int):
+                    if type(expected) is not int:
                         raise ValidationError("expected_version fehlt.")
                     entry = self.store.update_entry(
-                        operation["id"],
+                        check_id(operation.get("id"), "Kennung der Sendung"),
                         Fields.from_dict(data),
                         actor,
                         expected_version=expected,
-                        reason=str(operation.get("reason", "")),
+                        reason=_text(operation.get("reason")),
                     )
                 elif kind == "cancel":
+                    expected = operation.get("expected_version")
+                    if type(expected) is not int:
+                        raise ValidationError("expected_version fehlt.")
                     entry = self.store.cancel_entry(
-                        operation["id"],
+                        check_id(operation.get("id"), "Kennung der Sendung"),
                         actor,
-                        expected_version=int(operation.get("expected_version", -1)),
-                        reason=str(operation.get("reason", "")),
+                        expected_version=expected,
+                        reason=_text(operation.get("reason")),
                     )
                 else:
                     raise ValidationError(f"Unbekannter Vorgang: {kind!r}")
@@ -458,6 +572,38 @@ class Application:
                         "message": str(exc) or exc.__class__.__name__,
                     }
                 )
+            except (StorageUnavailable, sqlite3.OperationalError) as exc:
+                if isinstance(exc, sqlite3.OperationalError) and not is_transient(exc):
+                    # Kein vorübergehender Fehler: wie jeder unerwartete Fehler nur
+                    # dieser Vorgang, nie die ganze Übertragung.
+                    log.exception("Vorgang %s der Übertragung abgewiesen", index)
+                    results.append(
+                        {"index": index, "client_ref": reference, "status": "rejected",
+                         "message": "Dieser Vorgang ließ sich nicht verarbeiten."}
+                    )
+                    continue
+                log.warning("Übertragung unterbrochen, vorübergehend: %s", exc)
+                unavailable = (
+                    str(exc) if isinstance(exc, StorageUnavailable)
+                    else "Die Datenbank ist vorübergehend belegt."
+                )
+                results.append(
+                    {"index": index, "client_ref": reference, "status": "retry", "message": unavailable}
+                )
+            except Exception:  # noqa: BLE001 - ein einzelner Vorgang darf nie alle blockieren
+                # Anlass: Ein einziger unerwartet gebauter Vorgang führte zu einem
+                # Serverfehler für die ganze Übertragung. Die Web-App sendet ihre
+                # Warteschlange stets vollständig – sie blieb damit dauerhaft
+                # stecken, auch für alle gültigen Erfassungen dahinter.
+                log.exception("Vorgang %s der Übertragung abgewiesen", index)
+                results.append(
+                    {
+                        "index": index,
+                        "client_ref": reference,
+                        "status": "rejected",
+                        "message": "Dieser Vorgang ließ sich nicht verarbeiten.",
+                    }
+                )
         return self._json(200, {"results": results})
 
     # -- Hilfen -----------------------------------------------------------
@@ -466,6 +612,8 @@ class Application:
         criteria: dict = {}
         for key in ("query", "direction", "shipment_type", "status", "psp_element", "contact_id"):
             value = _first(query, key, "")
+            if len(value) > MAX_QUERY_CHARS:
+                raise ApiError(400, f"{key} ist zu lang.")
             if value:
                 criteria[key] = value
         for key in ("date_from", "date_to"):
@@ -474,16 +622,16 @@ class Application:
                 criteria[key] = parse_iso_date(value)
         limit = _first(query, "limit", "")
         if limit:
-            try:
-                criteria["limit"] = int(limit)
-            except ValueError as exc:
-                raise ApiError(400, "limit muss eine Zahl sein.") from exc
+            if not re.fullmatch(r"-?[0-9]{1,9}", limit):
+                raise ApiError(400, "limit muss eine Zahl sein.")
+            criteria["limit"] = int(limit)
         offset = _first(query, "offset", "")
         if offset:
-            try:
-                criteria["offset"] = int(offset)
-            except ValueError as exc:
-                raise ApiError(400, "offset muss eine Zahl sein.") from exc
+            # Vorher führte eine zu große Zahl zu einem Überlauf in SQLite und
+            # damit zu einem Serverfehler.
+            if not re.fullmatch(r"-?[0-9]{1,9}", offset):
+                raise ApiError(400, "offset muss eine Zahl bis 999999999 sein.")
+            criteria["offset"] = int(offset)
         if criteria.get("direction") and criteria["direction"] not in DIRECTIONS:
             raise ApiError(400, "direction muss incoming oder outgoing sein.")
         return criteria
@@ -500,9 +648,17 @@ class Application:
         return environ["wsgi.input"].read(length)
 
     def _body_json(self, environ) -> dict:
+        media_type = (environ.get("CONTENT_TYPE") or "").split(";")[0].strip().lower()
+        if media_type != "application/json":
+            raise ApiError(415, "Erwartet wird Content-Type: application/json.")
+        raw = self._body_bytes(environ)
+        if len(raw) > MAX_JSON_BODY:
+            raise ApiError(413, "Anfrage ist zu groß.")
         try:
-            data = json.loads(self._body_bytes(environ).decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError, RecursionError) as exc:
+            # ValueError deckt auch Zahlen mit Tausenden Stellen ab, RecursionError
+            # tief verschachtelte Listen. Beides war ein Serverfehler.
             raise ApiError(400, "Der Anfragerumpf ist kein gültiges JSON.") from exc
         if not isinstance(data, dict):
             raise ApiError(400, "Erwartet wird ein JSON-Objekt.")
@@ -535,8 +691,10 @@ _REASONS = {
     405: "Method Not Allowed",
     409: "Conflict",
     413: "Payload Too Large",
+    415: "Unsupported Media Type",
     422: "Unprocessable Entity",
     500: "Internal Server Error",
+    503: "Service Unavailable",
 }
 
 
@@ -547,6 +705,33 @@ def _first(query: dict, key: str, default: str = "") -> str:
 
 def _plain(value):
     return value.isoformat() if isinstance(value, date) else value
+
+
+def _text(value) -> str:
+    """Begründungen: Text oder nichts. Eine Liste wird nicht zu „['a']“."""
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ValidationError("Die Begründung muss ein Text sein.")
+    return value
+
+
+def _plain_ref(value):
+    """Rückverweis des Geräts, unverändert zurückgegeben, aber nur als Text."""
+    return value if isinstance(value, str) and len(value) <= 128 else None
+
+
+def _cell(value):
+    """Entschärft eine Zelle für Tabellenkalkulationen (CSV-Injektion).
+
+    Anlass: Ein Absender „=HYPERLINK(…)“ oder ein PSP-Element „=1+2“ stand
+    unverändert im Export und wurde in Excel als Formel ausgeführt. Ein
+    vorangestelltes Hochkomma lässt den Text als Text erscheinen. Angewandt nur
+    auf Text, nicht auf die von der Anwendung erzeugten Zahlen.
+    """
+    if isinstance(value, str) and value.startswith(_FORMULA_START):
+        return "'" + value
+    return value
 
 
 def _today() -> date:
@@ -577,17 +762,45 @@ def create_app(
     """
     database = database or os.environ.get("POSTBUCH_DB", "postbuch.sqlite3")
     photo_dir = photo_dir or os.environ.get("POSTBUCH_FOTOS") or None
-    roles = {}
-    roles_file = os.environ.get("POSTBUCH_ROLLEN")
-    if roles_file and os.path.exists(roles_file):
-        with open(roles_file, encoding="utf-8") as handle:
-            roles = json.load(handle)
+    roles = load_roles(os.environ.get("POSTBUCH_ROLLEN"))
     header = os.environ.get("POSTBUCH_USER_HEADER", "X-Remote-User")
     header = "HTTP_" + header.upper().replace("-", "_")
+    development_user = development_user or os.environ.get("POSTBUCH_DEV_USER")
+    if development_user:
+        log.warning(
+            "ENTWICKLUNGSMODUS: Anfragen ohne Anmeldung laufen als %r. Im Betrieb "
+            "POSTBUCH_DEV_USER niemals setzen.",
+            development_user,
+        )
     return Application(
         Store(database, photo_dir=photo_dir),
         user_header=header,
         roles=roles,
-        default_role=os.environ.get("POSTBUCH_STANDARDROLLE", "erfassen"),
-        development_user=development_user or os.environ.get("POSTBUCH_DEV_USER"),
+        # Vorgabe „lesen“ (E16): wer schreiben darf, steht in der Rollendatei.
+        default_role=os.environ.get("POSTBUCH_STANDARDROLLE", "lesen"),
+        development_user=development_user,
     )
+
+
+def load_roles(path: str | None) -> dict:
+    """Liest die Rollendatei und bricht bei jedem Zweifel ab.
+
+    Anlass: Fehlte die angegebene Datei, etwa nach einem Tippfehler im Pfad,
+    lief die Anwendung stillschweigend ohne Rollen weiter und gab allen die
+    Standardrolle. Ein Fehler in der Rechtevergabe soll beim Start auffallen,
+    nicht im Betrieb.
+    """
+    if not path:
+        return {}
+    try:
+        with open(path, encoding="utf-8") as handle:
+            roles = json.load(handle)
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(f"Rollendatei {path} ist nicht lesbar: {exc}") from exc
+    if not isinstance(roles, dict) or not all(
+        isinstance(k, str) and v in ROLES for k, v in roles.items()
+    ):
+        raise RuntimeError(
+            f"Rollendatei {path}: erwartet wird {{\"kennung\": \"lesen|erfassen|verwalten\"}}."
+        )
+    return roles

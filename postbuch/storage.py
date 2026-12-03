@@ -20,8 +20,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import re
 import sqlite3
 import threading
+from contextlib import contextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -34,12 +37,26 @@ from .domain import (
     Revision,
     ValidationError,
     VersionConflict,
+    check_id,
+    clean_text,
     new_id,
     normalise,
     postbuch_number,
 )
 
-__all__ = ["Store", "SCHEMA_VERSION"]
+__all__ = ["Store", "SCHEMA_VERSION", "StorageUnavailable", "IntegrityProblem", "is_transient"]
+
+
+class StorageUnavailable(RuntimeError):
+    """Datenbank oder Fotoablage sind vorübergehend nicht nutzbar.
+
+    Kein Fehler der Eingabe: derselbe Vorgang gelingt später. Die Schnittstelle
+    meldet das als 503, die Web-App behält den Vorgang in der Warteschlange.
+    """
+
+
+class IntegrityProblem(RuntimeError):
+    """Eine gespeicherte Datei stimmt nicht mehr mit ihrer Prüfsumme überein."""
 
 SCHEMA_VERSION = 1
 
@@ -144,6 +161,48 @@ _ALLOWED_MEDIA = {
 
 MAX_PHOTO_BYTES = 12 * 1024 * 1024
 
+# Höchstens so viele Suchwörter je Anfrage. Jedes Wort ist eine LIKE-Bedingung
+# über alle Fassungen; vierhundert davon banden den Server sekundenlang.
+MAX_SEARCH_WORDS = 20
+MAX_OFFSET = 1_000_000
+
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def _signature_ok(media_type: str, data: bytes) -> bool:
+    """Prüft, ob der Inhalt zur angegebenen Dateiart passt.
+
+    Anlass: Angenommen wurde bisher, was der Client als Bild bezeichnete, auch
+    eine HTML-Seite. Ausgeliefert wird das Foto vom Ursprung der Anwendung; eine
+    als Bild getarnte Seite darf dort nicht liegen.
+    """
+    if media_type == "image/jpeg":
+        return data[:3] == b"\xff\xd8\xff"
+    if media_type == "image/png":
+        return data[:8] == b"\x89PNG\r\n\x1a\n"
+    if media_type == "image/webp":
+        return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    if media_type == "application/pdf":
+        return b"%PDF-" in data[:1024]
+    return False
+
+
+def _plain_line(value: object, limit: int) -> str:
+    """Dateiname und Bildunterschrift: Steuerzeichen fallen weg, statt abzuweisen.
+
+    Ein Foto soll nicht an einem seltsamen Dateinamen des Geräts scheitern.
+    """
+    if not isinstance(value, str):
+        return ""
+    text = _CONTROL.sub(" ", value)
+    text = "".join(c for c in text if not 0xD800 <= ord(c) <= 0xDFFF)
+    return " ".join(text.split())[:limit]
+
+
+def is_transient(exc: sqlite3.OperationalError) -> bool:
+    """Gesperrt oder belegt: gelingt beim nächsten Versuch. Alles andere nicht."""
+    text = str(exc).lower()
+    return "locked" in text or "busy" in text
 
 def _iso(value: datetime) -> str:
     return value.astimezone(timezone.utc).isoformat()
@@ -236,6 +295,39 @@ class Store:
             raise ValidationError("Zeitstempel benötigt eine Zeitzone.")
         return now
 
+    @contextmanager
+    def _transaction(self):
+        """Schreibende Transaktion mit sauberem Rückzug.
+
+        Anlass: Scheiterte schon ``BEGIN IMMEDIATE`` an einer gesperrten
+        Datenbank, versuchte die Fehlerbehandlung ein ``ROLLBACK`` ohne offene
+        Transaktion. Dessen Fehler überdeckte den eigentlichen, und aus einer
+        vorübergehenden Sperre wurde ein Serverfehler. Jetzt wird nur
+        zurückgerollt, was begonnen wurde, und eine Sperre als vorübergehend
+        gemeldet.
+        """
+        db = self._db
+        try:
+            db.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError as exc:
+            if is_transient(exc):
+                raise StorageUnavailable("Die Datenbank ist vorübergehend belegt. Bitte gleich noch einmal.") from exc
+            raise
+        try:
+            yield db
+            db.execute("COMMIT")
+        except BaseException as original:
+            if db.in_transaction:
+                try:
+                    db.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+            if isinstance(original, sqlite3.OperationalError) and is_transient(original):
+                raise StorageUnavailable(
+                    "Die Datenbank ist vorübergehend belegt. Bitte gleich noch einmal."
+                ) from original
+            raise
+
     @staticmethod
     def _actor(actor: object) -> str:
         if not isinstance(actor, str) or not actor.strip():
@@ -262,32 +354,25 @@ class Store:
             raise ValidationError("Ungültige Erfassungsdaten.")
         if type(local_date) is not date:
             raise ValidationError("Erfassungsdatum des Geräts fehlt.")
+        if fields.status != "active":
+            # Sonst ließe sich eine Sendung gleich storniert anlegen, ohne Begründung.
+            raise ValidationError("Eine neue Sendung kann nicht storniert angelegt werden.")
         actor = self._actor(actor)
         now = self._now()
-        entry_id = entry_id or new_id()
+        entry_id = check_id(entry_id, "Kennung der Sendung") if entry_id is not None else new_id()
 
         if fields.shipment_date is None:
             fields = Fields(**{**_fields_kwargs(fields), "shipment_date": local_date})
 
-        try:
-            self._db.execute("BEGIN IMMEDIATE")
-            existing = self._db.execute(
-                "SELECT id FROM entries WHERE id = ?", (entry_id,)
-            ).fetchone()
-            if existing:
-                self._db.execute("COMMIT")
-                return self.get_entry(entry_id)
-
-            number = self._reserve_number(fields.direction, fields.shipment_date.year)
-            self._db.execute(
-                "INSERT INTO entries (id, number, created_at, current_version) VALUES (?, ?, ?, 1)",
-                (entry_id, number, _iso(now)),
-            )
-            self._insert_revision(entry_id, Revision(1, fields, actor, now))
-            self._db.execute("COMMIT")
-        except Exception:
-            self._db.execute("ROLLBACK")
-            raise
+        with self._transaction() as db:
+            existing = db.execute("SELECT id FROM entries WHERE id = ?", (entry_id,)).fetchone()
+            if not existing:
+                number = self._reserve_number(fields.direction, fields.shipment_date.year)
+                db.execute(
+                    "INSERT INTO entries (id, number, created_at, current_version) VALUES (?, ?, ?, 1)",
+                    (entry_id, number, _iso(now)),
+                )
+                self._insert_revision(entry_id, Revision(1, fields, actor, now))
         return self.get_entry(entry_id)
 
     def update_entry(
@@ -305,43 +390,50 @@ class Store:
             raise ValidationError("Sendungsdatum fehlt.")
         actor = self._actor(actor)
         now = self._now()
-        try:
-            self._db.execute("BEGIN IMMEDIATE")
-            row = self._db.execute(
+        reason = clean_text(reason, "Grund")
+        with self._transaction() as db:
+            row = db.execute(
                 "SELECT current_version FROM entries WHERE id = ?", (entry_id,)
             ).fetchone()
             if row is None:
                 raise NotFound(f"Eintrag {entry_id} existiert nicht.")
-            if type(expected_version) is not int or row["current_version"] != expected_version:
+            if type(expected_version) is not int:
+                raise VersionConflict("Eintrag wurde zwischenzeitlich geändert. Bitte neu laden.")
+            if row["current_version"] != expected_version:
+                if self._is_replay(entry_id, row["current_version"], expected_version,
+                                   fields, actor, reason):
+                    return self.get_entry(entry_id)
                 raise VersionConflict(
                     "Eintrag wurde zwischenzeitlich geändert. Bitte neu laden."
                 )
             current = self._revision(entry_id, expected_version)
+            if fields.status == "cancelled" and current.fields.status != "cancelled" and not reason:
+                # Anlass: Über eine gewöhnliche Berichtigung mit ``status: cancelled``
+                # ließ sich die Begründungspflicht der Stornierung umgehen.
+                raise ValidationError("Eine Stornierung braucht eine Begründung.")
             if current.fields.status == "cancelled":
                 if fields.status != "active":
                     raise ValidationError("Stornierte Sendungen können nicht bearbeitet werden.")
-                if not reason.strip():
+                if not reason:
                     raise ValidationError(
                         "Die Rücknahme einer Stornierung braucht eine Begründung."
                     )
             version = expected_version + 1
-            self._insert_revision(entry_id, Revision(version, fields, actor, now, reason.strip()))
-            self._db.execute(
-                "UPDATE entries SET current_version = ? WHERE id = ?", (version, entry_id)
-            )
-            self._db.execute("COMMIT")
-        except Exception:
-            self._db.execute("ROLLBACK")
-            raise
+            self._insert_revision(entry_id, Revision(version, fields, actor, now, reason))
+            db.execute("UPDATE entries SET current_version = ? WHERE id = ?", (version, entry_id))
         return self.get_entry(entry_id)
 
     def cancel_entry(
         self, entry_id: str, actor: str, *, expected_version: int, reason: str
     ) -> Entry:
-        if not reason or not reason.strip():
+        reason = clean_text(reason, "Grund")
+        if not reason:
             raise ValidationError("Eine Stornierung braucht eine Begründung.")
         entry = self.get_entry(entry_id)
         if entry.current.fields.status == "cancelled":
+            if self._is_replay(entry_id, entry.current.version, expected_version,
+                               entry.current.fields, self._actor(actor), reason):
+                return entry
             raise ValidationError("Der Eintrag ist bereits storniert.")
         fields = Fields(**{**_fields_kwargs(entry.current.fields), "status": "cancelled"})
         return self.update_entry(
@@ -407,14 +499,17 @@ class Store:
         if date_to:
             sql.append("AND r.shipment_date <= ?")
             args.append(date_to.isoformat())
-        for word in normalise(query).split():
+        words = normalise(query).split()
+        if len(words) > MAX_SEARCH_WORDS:
+            raise ValidationError(f"Höchstens {MAX_SEARCH_WORDS} Suchwörter.")
+        for word in words:
             # Die Postbuchnummer hängt am Eintrag, nicht an der Fassung. Sie wird
             # deshalb eigens durchsucht, damit „2026-A-00042“ den Eintrag findet.
             sql.append("AND (r.search_text LIKE ? OR LOWER(IFNULL(e.number, '')) LIKE ?)")
             args.extend((f"%{word}%", f"%{word}%"))
         sql.append("ORDER BY r.shipment_date DESC, e.created_at DESC, e.id DESC")
         sql.append("LIMIT ? OFFSET ?")
-        args.extend((max(1, min(int(limit), 1000)), max(0, int(offset))))
+        args.extend((max(1, min(int(limit), 1000)), max(0, min(int(offset), MAX_OFFSET))))
         ids = [r["id"] for r in self._db.execute(" ".join(sql), args)]
         return tuple(self.get_entry(i) for i in ids)
 
@@ -462,6 +557,15 @@ class Store:
         caption: str = "",
         photo_id: str | None = None,
     ) -> Photo:
+        """Legt ein Belegfoto ab. Wiederholt gesendet, ist das folgenlos.
+
+        Die Kennung wird zum Dateinamen und deshalb streng geprüft. Die Datei
+        entsteht zuerst unter einem Zwischennamen und wird erst vollständig an
+        ihren Platz gerückt; Datei und Datenbankzeile entstehen in einer
+        Transaktion. Zwei gleichzeitige Übertragungen derselben Kennung
+        ergeben ein Foto, kein Serverfehler, und ein Foto mit anderem Inhalt
+        überschreibt nie ein vorhandenes.
+        """
         actor = self._actor(actor)
         self.get_entry(entry_id)
         if media_type not in _ALLOWED_MEDIA:
@@ -470,32 +574,77 @@ class Store:
             raise ValidationError("Leere Datei.")
         if len(data) > MAX_PHOTO_BYTES:
             raise ValidationError("Die Datei ist zu groß.")
+        if not _signature_ok(media_type, data):
+            raise ValidationError(f"Der Inhalt der Datei ist kein {media_type}.")
         if self.photo_dir is None:
             raise ValidationError("Für diesen Speicher ist kein Fotoverzeichnis eingerichtet.")
-        photo_id = photo_id or new_id()
-        existing = self._db.execute("SELECT id FROM photos WHERE id = ?", (photo_id,)).fetchone()
-        if existing:
-            return self.get_photo(photo_id)
+        photo_id = check_id(photo_id, "Kennung des Fotos") if photo_id else new_id()
         digest = hashlib.sha256(data).hexdigest()
-        target = self.photo_dir / f"{photo_id}{_ALLOWED_MEDIA[media_type]}"
-        target.write_bytes(bytes(data))
+        target = self._photo_path(photo_id, media_type)
         now = self._now()
-        self._db.execute(
-            "INSERT INTO photos (id, entry_id, filename, media_type, byte_size, sha256,"
-            " caption, added_by, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                photo_id,
-                entry_id,
-                (filename or target.name)[:256],
-                media_type,
-                len(data),
-                digest,
-                caption.strip()[:512],
-                actor,
-                _iso(now),
-            ),
-        )
+
+        with self._transaction() as db:
+            existing = db.execute("SELECT * FROM photos WHERE id = ?", (photo_id,)).fetchone()
+            if existing:
+                if existing["sha256"] != digest:
+                    raise ValidationError(
+                        "Diese Foto-Kennung ist bereits mit anderem Inhalt vergeben."
+                    )
+            else:
+                self._write_file(target, bytes(data))
+                try:
+                    db.execute(
+                        "INSERT INTO photos (id, entry_id, filename, media_type, byte_size, sha256,"
+                        " caption, added_by, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (
+                            photo_id,
+                            entry_id,
+                            _plain_line(filename, 256) or target.name,
+                            media_type,
+                            len(data),
+                            digest,
+                            _plain_line(caption, 512),
+                            actor,
+                            _iso(now),
+                        ),
+                    )
+                except BaseException:
+                    target.unlink(missing_ok=True)
+                    raise
         return self.get_photo(photo_id)
+
+    def _photo_path(self, photo_id: str, media_type: str) -> Path:
+        """Pfad eines Fotos – nachweislich innerhalb der Fotoablage."""
+        root = self.photo_dir.resolve()
+        target = (root / f"{photo_id}{_ALLOWED_MEDIA[media_type]}").resolve()
+        if target.parent != root:
+            raise ValidationError("Kennung des Fotos ist ungültig.")
+        return target
+
+    @staticmethod
+    def _write_file(target: Path, data: bytes) -> None:
+        """Schreibt vollständig oder gar nicht.
+
+        Ein Absturz oder eine volle Platte mitten im Schreiben hinterlässt
+        höchstens eine Zwischendatei, nie ein halbes Belegfoto unter gültigem
+        Namen.
+        """
+        temporary = target.with_name(f".{target.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+        try:
+            with open(temporary, "xb") as handle:
+                handle.write(data)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, target)
+        except OSError as exc:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise StorageUnavailable(
+                "Die Fotoablage ist nicht erreichbar oder voll. Das Foto bleibt auf dem Gerät "
+                "und wird später übertragen."
+            ) from exc
 
     def get_photo(self, photo_id: str) -> Photo:
         row = self._db.execute("SELECT * FROM photos WHERE id = ?", (photo_id,)).fetchone()
@@ -504,13 +653,28 @@ class Store:
         return self._row_to_photo(row)
 
     def photo_bytes(self, photo_id: str) -> bytes:
+        """Liefert die Datei, nachdem sie gegen ihre Prüfsumme geprüft wurde.
+
+        Ein Belegfoto, das sich in der Ablage verändert hat, wird nicht
+        ausgeliefert, sondern als Unstimmigkeit gemeldet.
+        """
         photo = self.get_photo(photo_id)
         if self.photo_dir is None:
             raise NotFound("Kein Fotoverzeichnis eingerichtet.")
-        path = self.photo_dir / f"{photo.id}{_ALLOWED_MEDIA[photo.media_type]}"
-        if not path.exists():
-            raise NotFound("Bilddatei fehlt im Speicher.")
-        return path.read_bytes()
+        try:
+            path = self._photo_path(photo.id, photo.media_type)
+        except ValidationError as exc:
+            raise NotFound("Bilddatei fehlt im Speicher.") from exc
+        try:
+            data = path.read_bytes()
+        except FileNotFoundError as exc:
+            raise NotFound("Bilddatei fehlt im Speicher.") from exc
+        except OSError as exc:
+            raise StorageUnavailable("Die Fotoablage ist nicht erreichbar.") from exc
+        row = self._db.execute("SELECT sha256 FROM photos WHERE id = ?", (photo.id,)).fetchone()
+        if hashlib.sha256(data).hexdigest() != row["sha256"]:
+            raise IntegrityProblem(f"Fotodatei {photo.id} stimmt nicht mit ihrer Prüfsumme überein.")
+        return data
 
     def remove_photo(self, photo_id: str, actor: str, *, reason: str = "") -> Photo:
         """Entfernt ein Foto aus der Ansicht und protokolliert das.
@@ -527,7 +691,7 @@ class Store:
             (
                 actor,
                 _iso(self._now()),
-                (photo.caption + (f" · entfernt: {reason.strip()}" if reason.strip() else "")).strip()[:512],
+                (photo.caption + (f" · entfernt: {_plain_line(reason, 400)}" if _plain_line(reason, 400) else "")).strip()[:512],
                 photo_id,
             ),
         )
@@ -539,6 +703,7 @@ class Store:
         actor = self._actor(actor)
         if not isinstance(contact, Contact):
             raise ValidationError("Ungültiger Kontakt.")
+        check_id(contact.id, "Kennung des Kontakts")
         search = " ".join(contact.keys())
         self._db.execute(
             "INSERT INTO contacts (id, name, organisation, address, aliases_json, internal,"
@@ -547,7 +712,10 @@ class Store:
             " ON CONFLICT(id) DO UPDATE SET name = excluded.name,"
             " organisation = excluded.organisation, address = excluded.address,"
             " aliases_json = excluded.aliases_json, internal = excluded.internal,"
-            " psp_element = excluded.psp_element, merged_into = excluded.merged_into,"
+            " psp_element = excluded.psp_element,"
+            # Eine Bearbeitung über die Oberfläche kennt merged_into nicht. Ohne
+            # COALESCE hob jedes Speichern einer Dublette ihre Zusammenführung auf.
+            " merged_into = COALESCE(excluded.merged_into, contacts.merged_into),"
             " search_text = excluded.search_text, updated_at = excluded.updated_at,"
             " updated_by = excluded.updated_by",
             (
@@ -577,7 +745,7 @@ class Store:
         args: list = []
         if not include_merged:
             sql.append("AND merged_into IS NULL")
-        for word in normalise(query).split():
+        for word in normalise(query).split()[:MAX_SEARCH_WORDS]:
             sql.append("AND search_text LIKE ?")
             args.append(f"%{word}%")
         sql.append("ORDER BY organisation, name LIMIT ?")
@@ -619,6 +787,22 @@ class Store:
         return self.get_contact(target.id)
 
     # -- interne Helfer ---------------------------------------------------
+
+    def _is_replay(self, entry_id, current_version, expected_version, fields, actor, reason) -> bool:
+        """Ist dieser Vorgang genau der, der die aktuelle Fassung erzeugt hat?
+
+        Anlass: Der Server bucht eine Berichtigung, die Bestätigung geht auf dem
+        Rückweg verloren (Funkloch, Zeitüberschreitung). Das Gerät sendet den
+        Vorgang erneut, nun auf veralteter Fassung, und erhielt einen Konflikt
+        mit sich selbst – eine Stornierung „bereits storniert“. Gleiche Person,
+        gleiche Felder, gleiche Begründung auf der unmittelbar folgenden Fassung
+        gelten deshalb als Wiederholung und werden mit dem Stand beantwortet.
+        Eine Änderung einer anderen Person bleibt ein Konflikt.
+        """
+        if type(expected_version) is not int or current_version != expected_version + 1:
+            return False
+        latest = self._revision(entry_id, current_version)
+        return latest.actor == actor and latest.reason == reason and latest.fields == fields
 
     def _reserve_number(self, direction: str, year: int) -> str:
         self._db.execute(

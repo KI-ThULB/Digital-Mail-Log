@@ -67,6 +67,8 @@ zwischengespeichert wird, und Erfassungen landen in der Warteschlange. Da der
 Server auf demselben Mac läuft, ist er auch ohne WLAN erreichbar. Den Fall
 „Server weg“ prüft man mit `launchctl bootout gui/$(id -u)/de.thulb.postbuch.test`,
 wieder an mit `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/de.thulb.postbuch.test.plist`.
+Am 03.12.2026 so geprüft: Die offene App meldete den Server als nicht
+erreichbar, nach dem Anmelden arbeitete sie ohne Neustart weiter.
 
 ## Auf eine neue Fassung aktualisieren
 

@@ -432,8 +432,9 @@ gelten die Punkte in `docs/BETRIEB.md`, Abschnitt 8.
     „Input/output error“. Die Skripte warten jetzt auf die Abmeldung und
     wiederholen das Anmelden. Danach durchgespielt: Sicherung,
     Wiederherstellung mit Belegfoto, Neustart nach hartem Beenden,
-    Aktualisierung mit vorheriger Sicherung. Kein automatischer Test, weil
-    er launchd und die Anmeldung am Mac braucht.
+    Aktualisierung mit vorheriger Sicherung, Server ab- und wieder
+    angemeldet bei offener App. Kein automatischer Test, weil er launchd
+    und die Anmeldung am Mac braucht.
 29. **Eine offene, nie benutzte Verbindung hielt den Entwicklungsserver
     an.** Er bediente Verbindungen nacheinander. Chrome öffnet Verbindungen
     auf Vorrat, und seit der Service Worker die Texterkennung beim

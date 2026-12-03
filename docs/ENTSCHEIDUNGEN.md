@@ -418,3 +418,68 @@ andere Seite noch leer, wird sie gleich mit ausgefüllt.
 **Zurückzunehmen, wenn.** Die eingebaute Erkennung im Pilotbetrieb gleichauf
 liegt. Dann wäre der Knopf ein zweiter Weg ohne Mehrwert.
 
+---
+
+## E16 · Standardrolle „lesen“, Rollendatei verbindlich (03.12.2026)
+
+**Entscheidung.** Wer in der Rollendatei nicht steht, darf lesen, nicht
+erfassen. Die Vorgabe von `POSTBUCH_STANDARDROLLE` ist „lesen“. Eine in
+`POSTBUCH_ROLLEN` genannte Datei, die fehlt, unlesbar ist oder eine unbekannte
+Rolle enthält, bricht den Start ab.
+
+**Anlass.** Prüfung nach OWASP (S05 in `docs/SICHERHEIT.md`). Bisher galt
+„erfassen“ für alle Angemeldeten der Universität, und ein Tippfehler im Pfad
+der Rollendatei fiel nicht auf, sondern gab allen die Standardrolle.
+`docs/BETRIEB.md` empfahl „lesen“ bereits, die Vorgabe tat das Gegenteil.
+
+**Preis.** Die Poststelle muss in der Rollendatei stehen, bevor sie erfassen
+kann. Das ist eine Zeile je Person.
+
+**Zurückzunehmen, wenn.** Der vorgelagerte Webserver ohnehin nur die
+Poststelle durchlässt. Dann ist „erfassen“ als Vorgabe vertretbar, ausdrücklich
+gesetzt über die Umgebungsvariable.
+
+---
+
+## E17 · Schreiben nur von der eigenen Seite (03.12.2026)
+
+**Entscheidung.** Schreibende Anfragen an die Schnittstelle nehmen JSON nur mit
+`Content-Type: application/json` an und werden abgewiesen, wenn der Browser
+sie mit `Sec-Fetch-Site` als fremd kennzeichnet, auch als `same-site`. Seite
+und Schnittstelle tragen eine Content-Security-Policy und lassen sich nicht
+einbetten.
+
+**Anlass.** Prüfung nach OWASP (S03, S13). Die Anmeldung hängt am Cookie des
+Webservers. Ohne diese Riegel konnte jede Seite im Namen einer angemeldeten
+Person Einträge anlegen. `same-site` genügt nicht, da unter derselben
+Hochschuldomäne Seiten liegen, die nicht zur Anwendung gehören.
+
+**Preis.** Ein Werkzeug, das die Schnittstelle unmittelbar anspricht, muss den
+Inhaltstyp richtig setzen. Die Richtlinie der Seite muss mit jeder neuen Quelle
+für Skripte, Bilder oder Verbindungen nachgezogen werden, im Webserver, im
+Entwicklungsserver und im `<meta>` der Seite.
+
+**Zurückzunehmen, wenn.** Nie ganz. Abzuwägen wäre nur eine Lockerung der
+Richtlinie, etwa für eine zweite Erkennung, die WebAssembly anders lädt.
+
+---
+
+## E18 · Eine wiederholte Berichtigung gilt als bestätigt (03.12.2026)
+
+**Entscheidung.** Trifft eine Berichtigung oder Stornierung auf eine Fassung,
+die genau dieser Vorgang erzeugt hat (gleiche Person, gleiche Felder, gleiche
+Begründung, unmittelbar folgende Fassung), antwortet der Server mit dem Stand,
+nicht mit einem Konflikt.
+
+**Anlass.** Chaos-Lauf (S08). Geht die Bestätigung auf dem Rückweg verloren,
+sendet das Gerät denselben Vorgang erneut. Er meldete dann einen Konflikt mit
+sich selbst und hing dauerhaft in der Warteschlange. Anlegen war bereits
+wiederholungsfest, Berichtigen und Stornieren nicht.
+
+**Preis.** Zwei Geräte derselben Person mit derselben Änderung zur selben Zeit
+ergeben eine Fassung statt eines Konflikts. Das Ergebnis ist dasselbe.
+
+**Zurückzunehmen, wenn.** Vorgänge eine eigene, dauerhaft gespeicherte
+Kennung erhalten. Dann ist die Wiederholung an dieser Kennung erkennbar statt
+am Inhalt.
+

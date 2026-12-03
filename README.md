@@ -62,17 +62,21 @@ archiv/       Abgelöste Entwürfe mit Begründung
 
 Weiterführend: [Unterlagen für den Pilotbetrieb](docs/pilot/) ·
 [Architektur](docs/ARCHITEKTUR.md) ·
-[Betrieb](docs/BETRIEB.md) · [Entscheidungen](docs/ENTSCHEIDUNGEN.md) ·
+[Betrieb](docs/BETRIEB.md) · [Sicherheit](docs/SICHERHEIT.md) ·
+[Entscheidungen](docs/ENTSCHEIDUNGEN.md) ·
 [Entwicklungsplan](docs/ENTWICKLUNGSPLAN.md) · [Teststatus](docs/TESTSTATUS.md)
 
 ## Tests
 
 ```sh
-python3 -m unittest tests.test_domain tests.test_storage tests.test_api tests.test_server -v
+python3 -m unittest tests.test_domain tests.test_storage tests.test_api tests.test_server tests.test_sicherheit -v
 node --test "tests/js/*.test.mjs"
 
 pip install playwright pillow && playwright install chromium
-python3 -m unittest tests.test_oberflaeche -v   # im Browser
+python3 -m unittest tests.test_oberflaeche tests.test_chaos -v   # im Browser und unter Störungen
+
+pip install gunicorn
+python3 werkzeuge/chaos.py --runden 10 --dauer 40   # der ausführliche Chaos-Lauf
 ```
 
 Aktuelle Zahlen je Prüfstrecke: [Teststatus](docs/TESTSTATUS.md).

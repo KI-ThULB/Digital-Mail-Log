@@ -30,7 +30,8 @@ python3 -m postbuch.server            # dann http://127.0.0.1:8000/
 ./web/vendor/hole-tesseract.sh        # einmalig, Texterkennung (~19 MB)
 
 node --test tests/js/*.mjs                              # Parser, PLZ, Porto
-python3 -m unittest discover -s tests -p 'test_*.py'    # Fachkern, API, Server, Browser
+python3 -m unittest discover -s tests -p 'test_*.py'    # Fachkern, API, Server, Sicherheit, Chaos, Browser
+python3 werkzeuge/chaos.py --runden 5 --dauer 40        # Chaos-Lauf, braucht gunicorn oder --server intern
 ```
 
 Die Browsertests brauchen `pip install playwright pillow` und Chromium. Nach
@@ -54,6 +55,11 @@ Die Browsertests brauchen `pip install playwright pillow` und Chromium. Nach
   Rücknahmebedingung. Neue Grundsatzentscheidungen dort als nächste Nummer.
 - `docs/TESTSTATUS.md` – Testzahlen je Prüfstrecke und die nummerierte Liste
   der Befunde aus echten Durchläufen.
+- `docs/SICHERHEIT.md` – Prüfbericht nach OWASP Top 10:2025 mit den Befunden
+  S01 ff. Sie entsprechen den Testklassen in `tests/test_sicherheit.py`.
+- `werkzeuge/chaos.py` – Chaos-Lauf gegen einen echten Serverprozess, mit
+  Invarianten statt Einzelprüfungen. Nach Änderungen an `postbuch/` oder an
+  der Warteschlange in `web/js/api.js` laufen lassen.
 - `docs/pilot/` – Handreichung (Quelle ist die `.md`), Messprotokoll,
   Erhebungsbogen, Kurzpapier IT.
 
@@ -67,6 +73,10 @@ Die Browsertests brauchen `pip install playwright pillow` und Chromium. Nach
   das PDF neu erzeugen (`python3 docs/pilot/druck/erzeuge-pdf.py`).
   `ERHEBUNGSBOGEN.pdf` danach zurücksetzen, wenn sich nur der Zeitstempel
   geändert hat.
+- Kennungen von außen (Sendung, Foto, Kontakt) immer mit `check_id` prüfen.
+  Schreibende Anfragen nur mit JSON-Inhaltstyp (E17). Neue Quellen für Skripte,
+  Bilder oder Verbindungen in der Content-Security-Policy an drei Stellen
+  nachziehen: `postbuch/server.py`, `web/index.html`, `docs/BETRIEB.md`.
 - Die App füllt nur leere Felder. Abweichungen bei gefüllten Feldern werden
   angeboten, nie stillschweigend überschrieben. Prüfungen schlagen vor, statt
   zu ändern.

@@ -28,7 +28,7 @@ Gerät lädt sie genau einmal und arbeitet danach auch ohne Netz.
 
 Das Skript vergleicht jede geholte Datei mit `PRUEFSUMMEN.sha256` und entfernt
 alles wieder, wenn eine Summe nicht stimmt. Die Dateien laufen später als
-Skript im Ursprung der Anwendung; eine unterwegs veränderte Datei hätte dort
+Skript im Ursprung der Anwendung. Eine unterwegs veränderte Datei hätte dort
 dieselben Rechte wie die App selbst. Die Summe der Sprachdaten stimmt mit dem
 npm-Paket `@tesseract.js-data/deu` 1.0.0 überein, also mit einer zweiten,
 unabhängigen Quelle. Ein Wechsel der Fassung verlangt neue Summen und einen

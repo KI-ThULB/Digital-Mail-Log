@@ -1,6 +1,6 @@
 # Teststatus
 
-Stand 08.10.2026.
+Stand 03.12.2026.
 
 ## Ergebnis
 
@@ -10,14 +10,19 @@ Stand 08.10.2026.
 | Speicherung (`tests/test_storage.py`) | 21 | bestanden |
 | Schnittstelle (`tests/test_api.py`) | 23 | bestanden |
 | Entwicklungsserver (`tests/test_server.py`) | 6 | bestanden |
+| Sicherheit nach OWASP (`tests/test_sicherheit.py`) | 36 | bestanden |
+| Chaos: Server und Warteschlange im Browser (`tests/test_chaos.py`) | 3 | bestanden |
 | Adressparser, Postleitzahlprüfung, Portokorpus, Bildvorbereitung (`tests/js/`) | 71 | bestanden |
 | Oberfläche im Browser (`tests/test_oberflaeche.py`) | 21 | bestanden |
-| **Summe** | **180** | **bestanden** |
+| **Summe** | **219** | **bestanden** |
+| Chaos-Lauf (`werkzeuge/chaos.py`), siehe unten | 10 Runden | ohne Befund |
 
-Umgebung des Laufs: Linux, Python 3.11.15, Node 22.22.2, Chromium über
-Playwright. Die Bauumgebung prüft zusätzlich Python 3.13 und Node 20.
-Derselbe Umfang lief am 08.10.2026 auch auf macOS 26.5 mit Python 3.13.8 und
-Node 24.11.1 durch.
+Umgebung des Laufs: Linux, Python 3.13.18, Node 22.23.5, gunicorn 27.0.1,
+Chromium über Playwright, Texterkennung tesseract.js 7.0.0 eingerichtet. Die
+Bauumgebung prüft zusätzlich Python 3.11 und Node 20. Der Umfang vom
+08.10.2026 (180 Prüfungen) lief damals auch auf macOS 26.5 mit Python 3.13.8
+und Node 24.11.1 durch. Die neuen Prüfstrecken sind auf dem Mac noch nicht
+gelaufen.
 
 ## Was dabei nachgewiesen wurde
 
@@ -53,6 +58,23 @@ gleichzeitigen Erfassungen ergeben 40 eindeutige Nummern.
 **Nebenläufigkeit.** Der Speicher ist aus mehreren Threads verwendbar – nötig,
 weil ein WSGI-Server Anfragen nicht immer aus demselben Thread bedient. Dieser
 Fehler war im Browserlauf aufgefallen und ist behoben.
+
+**Sicherheit.** Geprüft nach OWASP Top 10:2025, Bericht in
+`docs/SICHERHEIT.md`. Jeder der 18 Befunde ist behoben und als Test
+festgehalten, unter anderem: keine Datei außerhalb der Fotoablage, kein
+Überschreiben fremder Belegfotos, keine Schreibzugriffe von fremden Seiten,
+keine Formeln im Export, Rollendatei verbindlich, Sicherheitskopffelder an
+Seite und Schnittstelle.
+
+**Verhalten unter Störungen.** Der Chaos-Lauf startet den Server wie im
+Betrieb und lässt acht Geräte gleichzeitig gegen ihn arbeiten, mit
+böswilligen Eingaben, wiederholten Übertragungen, abgebrochenen Verbindungen,
+gesperrter Datenbank, ausgefallener Fotoablage und einem harten Absturz.
+Danach gilt: jede bestätigte Erfassung genau einmal da, Historie unverändert,
+Postbuchnummern lückenlos, Fotos mit passender Prüfsumme, Datenbank
+unbeschädigt, kein Serverfehler. Ergebnis des abschließenden Laufs am Ende von
+`docs/SICHERHEIT.md`. Im Browser kommt die Warteschlange gegen eine gestörte
+Leitung genau einmal an, auch wenn Bestätigungen verloren gehen.
 
 **Datum.** Das Sendungsdatum stammt vom Gerät, nicht aus UTC. Um 23:30 UTC ist in
 Jena bereits der Folgetag; der Test hält genau diesen Fall fest.
@@ -360,3 +382,15 @@ gelten die Punkte in `docs/BETRIEB.md`, Abschnitt 8.
     zwei Zeichen („Jena AM“, eine Spur der Kastenlinie), findet sie die Zahl
     trotzdem und bietet danach den Ort ohne den Rest an. Wie immer wird
     angeboten und nicht eingesetzt.
+24. **Prüfung nach OWASP und Chaos-Lauf (03.12.2026).** Achtzehn Befunde,
+    vollständig in `docs/SICHERHEIT.md`. Die gewichtigsten: Über die Kennung
+    eines Belegfotos ließ sich außerhalb der Fotoablage schreiben und ein
+    fremdes Belegfoto überschreiben (S01). Fremde Seiten konnten im Namen
+    angemeldeter Personen Einträge anlegen (S03). Ein einzelner unerwartet
+    gebauter Vorgang ließ die ganze Übertragung scheitern, und die Web-App
+    blieb mit ihrer Warteschlange dauerhaft stecken (S07). Eine verlorene
+    Bestätigung führte zu einem Konflikt mit sich selbst (S08). Der erste
+    Chaos-Lauf zählte 561 Serverfehler, nach den Änderungen keinen. **Nur
+    unter Störungen sichtbar geworden**: Keiner dieser Fehler zeigt sich bei
+    gesunder Leitung und wohlgeformten Eingaben, deshalb fehlten sie in den
+    bisherigen Tests.

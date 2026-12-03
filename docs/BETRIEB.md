@@ -22,9 +22,13 @@ Die Anwendung übernimmt die Kennung der angemeldeten Person aus einem Kopffeld.
 **Der Webserver muss dieses Kopffeld bei jeder Anfrage von außen überschreiben.**
 Tut er das nicht, kann sich jede Person als beliebige andere ausgeben.
 
-Apache mit Shibboleth, als Muster:
+Apache mit Shibboleth, als Muster. Die Web-App liefert Apache als Dateien aus,
+nur `/postbuch/api/` geht an gunicorn. (Die frühere Fassung dieses Musters
+reichte alles an gunicorn weiter, das nur die Schnittstelle kennt.)
 
 ```apache
+Alias /postbuch /srv/postbuch/web
+
 <Location "/postbuch">
     AuthType shibboleth
     ShibRequestSetting requireSession 1
@@ -35,18 +39,45 @@ Apache mit Shibboleth, als Muster:
     RequestHeader unset X-Remote-User
     RequestHeader set X-Remote-User "expr=%{REMOTE_USER}"
 
-    ProxyPass        http://127.0.0.1:8001/
-    ProxyPassReverse http://127.0.0.1:8001/
+    Header always set Strict-Transport-Security "max-age=31536000"
 </Location>
+
+<Location "/postbuch/api/">
+    ProxyPass        http://127.0.0.1:8001/api/
+    ProxyPassReverse http://127.0.0.1:8001/api/
+</Location>
+
+<Directory "/srv/postbuch/web">
+    Options -Indexes
+    # Zugang regelt der Location-Abschnitt oben, er gilt nach diesem.
+    Require all granted
+    # Sicherheitskopffelder der Web-App, gleichlautend mit postbuch/server.py.
+    # Die Schnittstelle setzt ihre eigenen, strengeren.
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self'; font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "no-referrer"
+    Header always set Cross-Origin-Opener-Policy "same-origin"
+    Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
+</Directory>
 ```
 
 Prüfen lässt sich das so:
 
 ```sh
 curl -H 'X-Remote-User: fremde.kennung' https://server/postbuch/api/v1/session
+curl -sI https://server/postbuch/ | grep -i -E 'content-security|frame-options'
 ```
 
-Erscheint dort `fremde.kennung`, ist die Einrichtung **nicht** sicher.
+Erscheint bei der ersten Abfrage `fremde.kennung`, ist die Einrichtung
+**nicht** sicher. Ohne Sitzung muss sie zur Anmeldung umleiten. Die zweite
+Abfrage muss die Richtlinie und `X-Frame-Options: DENY` zeigen.
+
+Schreibende Anfragen nimmt die Schnittstelle nur von der Anwendung selbst an
+(E17): JSON nur mit `Content-Type: application/json`, und eine Anfrage, die der
+Browser als fremd kennzeichnet, wird abgewiesen. Ein vorgeschalteter Webserver
+darf die Kopffelder `Content-Type` und `Sec-Fetch-Site` deshalb nicht
+verändern.
 
 ## 3. Einstellungen
 
@@ -56,11 +87,13 @@ Erscheint dort `fremde.kennung`, ist die Einrichtung **nicht** sicher.
 | `POSTBUCH_FOTOS` | Verzeichnis für Belegfotos, außerhalb des Webverzeichnisses |
 | `POSTBUCH_USER_HEADER` | Name des Kopffelds, Vorgabe `X-Remote-User` |
 | `POSTBUCH_ROLLEN` | JSON-Datei `{"kennung": "lesen\|erfassen\|verwalten"}` |
-| `POSTBUCH_STANDARDROLLE` | Rolle für nicht aufgeführte Kennungen, Vorgabe `erfassen` |
+| `POSTBUCH_STANDARDROLLE` | Rolle für nicht aufgeführte Kennungen, Vorgabe `lesen` |
 | `POSTBUCH_DEV_USER` | **Nur Entwicklung.** Feste Kennung ohne Anmeldung. Im Betrieb niemals setzen. |
 
-Im Betrieb ist `POSTBUCH_STANDARDROLLE=lesen` die vorsichtigere Wahl; wer
-erfassen darf, wird in der Rollendatei ausdrücklich genannt.
+Erfassen darf nur, wer in der Rollendatei steht (E16). Fehlt die genannte
+Rollendatei, ist sie unlesbar oder enthält sie eine unbekannte Rolle, startet
+die Anwendung nicht und nennt den Grund. Ist `POSTBUCH_DEV_USER` gesetzt,
+steht beim Start eine Warnung im Protokoll.
 
 ## 4. Start mit gunicorn
 
@@ -78,7 +111,14 @@ mehrere Prozesse auf derselben SQLite-Datei würden sich gegenseitig blockieren.
 Für die Größenordnung einer Poststelle reicht ein Prozess bei weitem.
 
 Die Dateien aus `web/` liefert der Webserver unmittelbar aus, mit `Cache-Control:
-no-cache` für `index.html`, die Module und `sw.js`.
+no-cache` für `index.html`, die Module und `sw.js`, und mit den
+Sicherheitskopffeldern aus Punkt 2.
+
+**Protokoll.** Die Anwendung schreibt über `logging` unter dem Namen
+`postbuch`: abgewiesene Zugriffe (401, 403), vorübergehende Störungen (503) und
+unerwartete Fehler mit Ablauf. Inhalte von Sendungen stehen nicht darin. gunicorn
+legt das in sein Fehlerprotokoll. Gehäufte 403 bei schreibenden Anfragen sind
+ein Hinweis auf Versuche von fremden Seiten.
 
 ## 5. Texterkennung einrichten
 
@@ -86,8 +126,9 @@ no-cache` für `index.html`, die Module und `sw.js`.
 ./web/vendor/hole-tesseract.sh
 ```
 
-Rund 19 MB, einmalig. Danach liefert der eigene Server alles aus; zur Laufzeit
-wird nichts bei Dritten abgefragt. Ohne diesen Schritt läuft die App vollständig,
+Rund 19 MB, einmalig. Danach liefert der eigene Server alles aus, zur Laufzeit
+wird nichts bei Dritten abgefragt. Das Skript vergleicht jede Datei mit
+`web/vendor/PRUEFSUMMEN.sha256` und bricht bei einer Abweichung ab. Ohne diesen Schritt läuft die App vollständig,
 nur die Kamera-Erkennung bleibt aus und meldet das.
 
 ## 6. Auf den Geräten einrichten
@@ -145,6 +186,11 @@ nicht beginnen:
 | „Nicht angemeldet“ | Der Webserver übergibt das Kopffeld nicht. Punkt 2 prüfen. |
 | Kamera meldet sich nicht | Kein TLS, oder die Web-App wurde nicht installiert. |
 | „Keine lokale Texterkennung“ | Punkt 5 nicht ausgeführt oder Dateien nicht erreichbar. |
-| Warteschlange wird nicht leer | Serverfehler; die Fußzeile nennt die Rückmeldung. |
+| Warteschlange wird nicht leer | Die Fußzeile nennt die Rückmeldung. Einzelne zurückgewiesene Vorgänge halten die übrigen nicht auf. |
+| „Die Anmeldung ist abgelaufen“ | Sitzung des Webservers abgelaufen. Seite neu laden, die Erfassungen bleiben auf dem Gerät. |
+| „Datenbank vorübergehend belegt“ (503) | Sicherung oder Wartung hält die Datenbank. Die App versucht es später selbst erneut. |
+| „Fotoablage nicht erreichbar“ (503) | Verzeichnis aus `POSTBUCH_FOTOS` fehlt, ist voll oder nicht beschreibbar. Fotos bleiben auf dem Gerät. |
+| 415 oder 403 bei schreibenden Anfragen | Ein Vorschaltserver verändert `Content-Type` oder `Sec-Fetch-Site` (Punkt 2). |
+| Anwendung startet nicht, „Rollendatei …“ | Pfad in `POSTBUCH_ROLLEN` prüfen, Rollen nur `lesen`, `erfassen`, `verwalten`. |
 | „Eintrag wurde zwischenzeitlich geändert“ | Zwei Geräte am selben Eintrag. Neu laden, Änderung wiederholen. |
 | Alte Fassung der App hält sich | `Cache-Control: no-cache` für `index.html` und `sw.js` prüfen. |

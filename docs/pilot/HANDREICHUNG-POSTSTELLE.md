@@ -158,6 +158,8 @@ schief angesehen; das Verfahren ist genau dafür gebaut.
 | „nichts Sicheres gelesen“ | Bereich enger um die Anschrift markieren und erneut erkennen. Hilft das nicht: von Hand erfassen. |
 | Kamera geht nicht auf | App schließen und neu öffnen. Hilft das nicht: melden, von Hand erfassen. |
 | „Eintrag wurde zwischenzeitlich geändert“ | Jemand anderes hat denselben Eintrag bearbeitet. Zurück, neu laden, Änderung noch einmal machen. |
+| „Die Anmeldung ist abgelaufen“ | Seite neu laden und anmelden. Die erfassten Sendungen liegen weiter auf dem Gerät und gehen danach hinaus. |
+| „vorübergehend belegt“ oder „Fotoablage nicht erreichbar“ | Weiter erfassen. Die App versucht es von selbst erneut. Hält es länger an: melden. |
 | Warteschlange wird nicht leer | Melden. Die erfassten Sendungen sind nicht verloren, sie liegen auf dem Gerät. |
 | Etwas anderes | Aufschreiben, was auf dem Bildschirm stand, und melden. |
 

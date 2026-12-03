@@ -38,6 +38,8 @@ dieses Kopffeld **bei jeder Anfrage von außen überschreiben** — sonst kann s
 jede Person als beliebige andere ausgeben.
 
 ```apache
+Alias /postbuch /srv/postbuch/web
+
 <Location "/postbuch">
     AuthType shibboleth
     ShibRequestSetting requireSession 1
@@ -47,11 +49,16 @@ jede Person als beliebige andere ausgeben.
     # aus der bestätigten Sitzung neu setzen.
     RequestHeader unset X-Remote-User
     RequestHeader set X-Remote-User "expr=%{REMOTE_USER}"
+</Location>
 
-    ProxyPass        http://127.0.0.1:8001/
-    ProxyPassReverse http://127.0.0.1:8001/
+<Location "/postbuch/api/">
+    ProxyPass        http://127.0.0.1:8001/api/
+    ProxyPassReverse http://127.0.0.1:8001/api/
 </Location>
 ```
+
+Die Sicherheitskopffelder für `web/` (Content-Security-Policy, Schutz vor
+Einbettung) stehen vollständig in `docs/BETRIEB.md`, Punkt 2.
 
 **Prüfung nach der Einrichtung:**
 
@@ -70,7 +77,7 @@ Bitte nicht in Betrieb nehmen, bevor diese Prüfung sauber durchläuft.
 | `POSTBUCH_FOTOS` | Verzeichnis für Belegfotos, außerhalb des Webverzeichnisses |
 | `POSTBUCH_USER_HEADER` | Kopffeld mit der Kennung, Vorgabe `X-Remote-User` |
 | `POSTBUCH_ROLLEN` | JSON-Datei `{"kennung": "lesen\|erfassen\|verwalten"}` |
-| `POSTBUCH_STANDARDROLLE` | Rolle für nicht aufgeführte Kennungen — im Betrieb `lesen` |
+| `POSTBUCH_STANDARDROLLE` | Rolle für nicht aufgeführte Kennungen, Vorgabe `lesen` |
 | `POSTBUCH_DEV_USER` | **Nur Entwicklung.** Im Betrieb niemals setzen. |
 
 ## Start
@@ -113,8 +120,13 @@ proben, bevor echte Post erfasst wird.**
 
 ## Sicherheitsrelevante Eigenschaften
 
-- Revisionen sind fortschreibend; Datenbankauslöser weisen `UPDATE` und `DELETE`
+- Revisionen sind fortschreibend. Datenbankauslöser weisen `UPDATE` und `DELETE`
   auf der Revisionstabelle zurück. Einträge werden storniert, nie gelöscht.
+- Geprüft nach OWASP Top 10:2025 und mit einem Chaos-Lauf unter Störungen
+  (Datenbanksperre, Ausfall der Fotoablage, Absturz). Bericht und Befunde:
+  `docs/SICHERHEIT.md`. Schreibende Anfragen nur von der Anwendung selbst,
+  Belegfotos mit Prüfsumme, die beim Abruf verglichen wird.
+- Fehlt die Rollendatei oder ist sie fehlerhaft, startet die Anwendung nicht.
 - Belegfotos werden weder vom Service Worker noch vom Browser zwischengespeichert
   (`Cache-Control: no-store`) und liegen außerhalb des Webverzeichnisses.
 - Es gibt keinen Rückfall auf einen Erkennungsdienst im Netz. Ohne lokale

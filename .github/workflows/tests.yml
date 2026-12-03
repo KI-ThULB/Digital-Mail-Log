@@ -25,7 +25,9 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Tests ohne Browser
-        run: python -m unittest tests.test_domain tests.test_storage tests.test_api -v
+        run: python -m unittest tests.test_domain tests.test_storage tests.test_api tests.test_server tests.test_sicherheit -v
+      - name: Kurzer Chaos-Lauf gegen den Server
+        run: python -m unittest tests.test_chaos.ServerChaos -v
 
   webtests:
     name: Adressparser und Portokorpus (Node ${{ matrix.node }})
@@ -58,7 +60,7 @@ jobs:
         # Die Texterkennung wird hier übersprungen: ihre Bestandteile werden
         # nicht im Repository gehalten. Sie ist vor jeder Freigabe auf einem
         # echten Gerät zu prüfen, nicht in der Bauumgebung.
-        run: python -m unittest tests.test_oberflaeche -v
+        run: python -m unittest tests.test_oberflaeche tests.test_chaos.WebAppChaos -v
 
   hinweise:
     name: Keine Betriebsdaten im Repository

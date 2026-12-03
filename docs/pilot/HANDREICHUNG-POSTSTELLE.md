@@ -160,6 +160,8 @@ schief angesehen; das Verfahren ist genau dafür gebaut.
 | „Eintrag wurde zwischenzeitlich geändert“ | Jemand anderes hat denselben Eintrag bearbeitet. Zurück, neu laden, Änderung noch einmal machen. |
 | „Die Anmeldung ist abgelaufen“ | Seite neu laden und anmelden. Die erfassten Sendungen liegen weiter auf dem Gerät und gehen danach hinaus. |
 | „vorübergehend belegt“ oder „Fotoablage nicht erreichbar“ | Weiter erfassen. Die App versucht es von selbst erneut. Hält es länger an: melden. |
+| Unter dem Sendungsdatum: „Bitte das Jahr prüfen“ | Das Datum liegt weit in der Zukunft oder über ein Jahr zurück. Meist ist das Jahr vertippt. Stimmt es doch, etwa bei einem Nachtrag, einfach speichern. |
+| „Neue Fassung verfügbar – neu laden“ | Die App wurde aktualisiert. Erst die angefangene Sendung speichern, dann auf **„neu laden“** tippen. |
 | Warteschlange wird nicht leer | Melden. Die erfassten Sendungen sind nicht verloren, sie liegen auf dem Gerät. |
 | Etwas anderes | Aufschreiben, was auf dem Bildschirm stand, und melden. |
 
@@ -174,6 +176,10 @@ schief angesehen; das Verfahren ist genau dafür gebaut.
 Solange oben ein gelber Hinweis steht, läuft das Postbuch im Testbetrieb:
 **keine echten Postdaten erfassen** und keine echten Belegfotos. Die Sendungen
 für den Test sind gesondert freigegeben.
+
+Ganz unten steht die **Fassung** der App, etwa „Fassung 0.3.0“. Bitte bei jeder
+Meldung mit angeben. So lässt sich eine Rückmeldung der richtigen Fassung
+zuordnen.
 
 Bitte führen Sie in dieser Zeit den Erhebungsbogen mit — er ist der Grund, warum
 der Test überhaupt etwas beweist, und Ihre Anmerkungen darauf entscheiden mit

@@ -8,13 +8,13 @@ Stand 03.12.2026.
 |---|---:|---|
 | Fachkern (`tests/test_domain.py`) | 38 | bestanden |
 | Speicherung (`tests/test_storage.py`) | 21 | bestanden |
-| Schnittstelle (`tests/test_api.py`) | 23 | bestanden |
-| Entwicklungsserver (`tests/test_server.py`) | 6 | bestanden |
+| Schnittstelle (`tests/test_api.py`) | 25 | bestanden |
+| Entwicklungsserver und Web-App für gunicorn (`tests/test_server.py`) | 8 | bestanden |
 | Sicherheit nach OWASP (`tests/test_sicherheit.py`) | 36 | bestanden |
 | Chaos: Server und Warteschlange im Browser (`tests/test_chaos.py`) | 3 | bestanden |
-| Adressparser, Postleitzahlprüfung, Portokorpus, Bildvorbereitung (`tests/js/`) | 71 | bestanden |
-| Oberfläche im Browser (`tests/test_oberflaeche.py`) | 21 | bestanden |
-| **Summe** | **219** | **bestanden** |
+| Adressparser, Postleitzahlprüfung, Portokorpus, Bildvorbereitung, Sendungsdatum (`tests/js/`) | 76 | bestanden |
+| Oberfläche im Browser (`tests/test_oberflaeche.py`) | 23 | bestanden |
+| **Summe** | **230** | **bestanden** |
 | Chaos-Lauf (`werkzeuge/chaos.py`), siehe unten | 10 Runden | ohne Befund |
 
 Umgebung des Laufs: Linux, Python 3.13.18, Node 22.23.5, gunicorn 27.0.1,
@@ -22,7 +22,9 @@ Chromium über Playwright, Texterkennung tesseract.js 7.0.0 eingerichtet. Die
 Bauumgebung prüft zusätzlich Python 3.11 und Node 20. Der Umfang vom
 08.10.2026 (180 Prüfungen) lief damals auch auf macOS 26.5 mit Python 3.13.8
 und Node 24.11.1 durch. Die neuen Prüfstrecken sind auf dem Mac noch nicht
-gelaufen.
+gelaufen. Nachtrag 03.12.2026: Der Umfang von 230 Prüfungen und ein
+Chaos-Lauf mit internem Server liefen auf macOS 27.2 mit Python 3.13.8,
+Node 24.11.1 und gunicorn 27.0.1 durch.
 
 ## Was dabei nachgewiesen wurde
 
@@ -394,3 +396,62 @@ gelten die Punkte in `docs/BETRIEB.md`, Abschnitt 8.
     unter Störungen sichtbar geworden**: Keiner dieser Fehler zeigt sich bei
     gesunder Leitung und wohlgeformten Eingaben, deshalb fehlten sie in den
     bisherigen Tests.
+25. **Export und Portosumme schnitten bei 1000 Einträgen still ab.** Beide
+    lasen nur die erste Seite der Trefferliste. Mit mehr Sendungen war die
+    Abrechnung zu niedrig, ohne dass es auffiel. Jetzt lesen beide alle
+    Treffer seitenweise, in einer Lesetransaktion, damit eine gleichzeitig
+    erfasste Sendung die Seiten nicht verschiebt. Nachgestellt mit 1203
+    erfundenen Ausgängen, darunter storniert und ohne Porto: Die Portosumme
+    der CSV-Datei stimmt mit der Portoauswertung überein. Vorher fehlten
+    280,85 € in der Summe.
+26. **Welche Fassung lief, war nicht zu sehen.** Für den mehrwöchigen
+    Testbetrieb wichtig, um Rückmeldungen einer Fassung zuzuordnen. Die
+    Fassung steht jetzt allein in `postbuch/__init__.py`, wird unter
+    `/api/v1/session` gemeldet und steht in der Fußzeile. Der Service Worker
+    ist als `sw.js?v=<Fassung>` registriert. Eine neue Fassung installiert
+    ihn neu und räumt die Zwischenspeicher der alten ab. Ändert sich die
+    Fassung, während die App offen ist, erscheint „Neue Fassung verfügbar –
+    neu laden“. Neu geladen wird erst auf Knopfdruck, damit ein offenes
+    Formular nicht verloren geht. Im Browser nachgestellt, indem die Fassung
+    des Servers während des Tests wechselt. Nebenwirkung: Der Service Worker
+    holt jetzt beim Installieren die Texterkennung mit, Chromium öffnet dafür
+    mehr Verbindungen zugleich. Der Prüfserver der Browsertests bediente sie
+    nacheinander, und in etwa einem von sechs Läufen wartete ein Test 30
+    Sekunden vergeblich auf die Sitzung. Er arbeitet jetzt mit Threads wie
+    gunicorn. Danach acht Läufe ohne Ausfall, in der halben Zeit. Die übrigen
+    gelegentlichen Ausfälle im Gesamtlauf lagen an den Chaos-Tests, siehe
+    Befund 30.
+27. **Ein vertipptes Jahr im Sendungsdatum fiel erst in der Auswertung auf.**
+    Liegt das Datum mehr als 30 Tage in der Zukunft oder mehr als ein Jahr
+    zurück, steht jetzt ein Hinweis unter dem Feld. Gespeichert wird
+    trotzdem, Nachträge und angekündigte Sendungen bleiben möglich.
+28. **Nach einer Wiederherstellung blieb der Server der Test-App aus.**
+    Beim ersten Durchspielen des Testbetriebs auf dem Mac
+    (`docs/TESTBETRIEB-MAC.md`): `launchctl bootout` kehrt zurück, bevor der
+    Dienst abgemeldet ist, das sofort folgende Anmelden scheiterte mit
+    „Input/output error“. Die Skripte warten jetzt auf die Abmeldung und
+    wiederholen das Anmelden. Danach durchgespielt: Sicherung,
+    Wiederherstellung mit Belegfoto, Neustart nach hartem Beenden,
+    Aktualisierung mit vorheriger Sicherung, Server ab- und wieder
+    angemeldet bei offener App. Kein automatischer Test, weil er launchd
+    und die Anmeldung am Mac braucht.
+29. **Eine offene, nie benutzte Verbindung hielt den Entwicklungsserver
+    an.** Er bediente Verbindungen nacheinander. Chrome öffnet Verbindungen
+    auf Vorrat, und seit der Service Worker die Texterkennung beim
+    Installieren mitholt, auch mehrere zugleich. Die Seite konnte dann bis
+    zur Frist von 30 Sekunden stehen. Jetzt ein Thread je Verbindung wie
+    unter gunicorn, die Frist bleibt. Nachgestellt in `tests/test_server.py`:
+    Der alte Server antwortete neben einer offenen Verbindung binnen fünf
+    Sekunden nicht, der neue sofort.
+30. **Zwei Chaos-Tests scheiterten gelegentlich, ohne dass die App fehlte.**
+    Der Browsertest der Warteschlange füllte sie manchmal, bevor die App ihre
+    eigene Übertragung am Ende des Starts erledigt hatte. Die App leerte sie
+    dann ungestört, und die Störungen griffen ins Leere. Der Test wartet jetzt
+    auf die Anzeige der Warteschlange. Der kurze Chaos-Lauf verlangte eine
+    Antwort 503 während der Datenbanksperre. Gesammelte Übertragungen melden
+    die Sperre aber mit 200 und „retry“ je Vorgang, und welche Art Anfrage in
+    die Sperrzeit fällt, hängt vom Zeitablauf ab. In etwa jedem sechsten Lauf
+    kam keine 503 zustande. Der Lauf zählt jetzt auch die zurückgestellten
+    Vorgänge, der Test verlangt eines von beiden. In zehn Läufen kamen
+    zusammen mindestens fünf solcher Fälle zustande. Danach sechs Gesamtläufe
+    ohne Ausfall.

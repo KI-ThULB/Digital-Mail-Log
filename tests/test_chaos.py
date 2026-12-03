@@ -57,7 +57,11 @@ class ServerChaos(unittest.TestCase):
         # Der Lauf soll tatsächlich gearbeitet haben, nicht nur ohne Befund geblieben sein.
         self.assertGreater(len(lauf.bestaetigt.stand), 50)
         self.assertGreater(lauf.statistik[422], 0)
-        self.assertGreater(lauf.statistik[503], 0)
+        # Die Sperre muss gegriffen haben. Einzelne Schreibanfragen melden das
+        # mit 503, gesammelte Übertragungen mit „retry“ je Vorgang. Welche der
+        # beiden in die Sperrzeit fällt, hängt vom Zeitablauf ab. Nur 503 zu
+        # verlangen, ließ den Test in etwa jedem sechsten Lauf scheitern.
+        self.assertGreater(lauf.statistik[503] + lauf.zurueckgestellt, 0)
 
 
 class _Threaded(ThreadingMixIn, WSGIServer):
@@ -105,6 +109,12 @@ class WebAppChaos(unittest.TestCase):
         self.page.on("pageerror", lambda exc: self.fehler.append(str(exc)))
         self.page.goto(self.base)
         self.page.wait_for_selector("#kennung:not(:empty)")
+        # Erst wenn die App ihre eigene Übertragung am Ende des Starts erledigt
+        # hat, steht die Anzeige der Warteschlange. Vorher füllte der Test die
+        # Warteschlange gelegentlich, bevor die App sie ungestört leerte: Die
+        # Störung griff dann ins Leere. Seit der Service Worker beim Start die
+        # Texterkennung mitholt, war das Zeitfenster dafür größer geworden.
+        self.page.wait_for_selector("#warteschlange:not(:empty)")
         self.sync_anfragen = 0
         # Jede Störung kommt vor, jede mehr als einmal, die verlorene Bestätigung
         # am häufigsten. Fest vorgegeben statt zufällig, damit jeder Lauf

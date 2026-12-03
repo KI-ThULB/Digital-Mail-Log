@@ -96,6 +96,15 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["status"], "ok")
 
+    def test_fassung_steht_in_sitzung_und_gesundheitspruefung(self):
+        """Anlass: Im Testbetrieb war nicht zu erkennen, welche Fassung lief."""
+        from postbuch import __version__
+
+        _, sitzung, _ = self.call("GET", "/api/v1/session")
+        self.assertEqual(sitzung["version"], __version__)
+        _, gesund, _ = self.call("GET", "/api/v1/health", user=None)
+        self.assertEqual(gesund["version"], __version__)
+
     def test_entwicklungsmodus_ist_als_solcher_erkennbar(self):
         app = Application(self.store, development_user="entwicklung")
         status, body, _ = Klient(app)("GET", "/api/v1/session", user=None)
@@ -216,6 +225,54 @@ class ApiTests(unittest.TestCase):
         self.assertIn("2026-A-00001;Ausgang;", text)
         self.assertIn("2,75", text)
         self.assertIn("attachment", headers["Content-Disposition"])
+
+    def test_export_und_portosumme_ueber_1000_eintraege(self):
+        """Anlass: Export und Portosumme lasen höchstens 1000 Einträge.
+
+        Der Rest fiel still weg, die Abrechnung war zu niedrig. Hier liegen
+        1203 Ausgänge mit wechselndem Porto, einige ohne Porto und einige
+        storniert, im Postbuch. Export und Portosumme müssen alle sehen und
+        dieselbe Summe ergeben.
+        """
+        from datetime import date
+
+        from postbuch.domain import Fields
+
+        tag = date(2026, 9, 17)
+        erwartet = 0
+        for i in range(1203):
+            porto = None if i % 97 == 0 else 85 + (i % 13) * 10
+            entry = self.store.create_entry(
+                Fields("outgoing", recipient=f"Testempfänger {i}", postage_cents=porto,
+                       psp_element="001.A-02" if i % 2 else None),
+                "postst",
+                local_date=tag,
+            )
+            if i % 250 == 7:
+                self.store.cancel_entry(entry.id, "postst", expected_version=1, reason="Test")
+            elif porto is not None:
+                erwartet += porto
+        self.assertEqual(self.anlegen(direction="incoming", postage_cents=None, psp_element=None)[0], 201)
+
+        _, summe, _ = self.call("GET", "/api/v1/summary/postage")
+        self.assertEqual(summe["postage_cents"], erwartet)
+        self.assertEqual(summe["count"], 1203 - 5)
+
+        status, data, _ = self.call("GET", "/api/v1/export.csv")
+        self.assertEqual(status, 200)
+        zeilen = data.decode("utf-8-sig").splitlines()[1:]
+        self.assertEqual(len(zeilen), 1204, "Alle Einträge, auch jenseits von 1000")
+        kennungen = [z.rsplit(";", 1)[1] for z in zeilen]
+        self.assertEqual(len(set(kennungen)), 1204, "Keine Zeile doppelt")
+
+        _, data, _ = self.call("GET", "/api/v1/export.csv?direction=outgoing&status=active")
+        cent = 0
+        for zeile in data.decode("utf-8-sig").splitlines()[1:]:
+            porto = zeile.split(";")[9]
+            if porto:
+                euro, _, rest = porto.partition(",")
+                cent += int(euro) * 100 + int(rest or 0)
+        self.assertEqual(cent, summe["postage_cents"], "Export und Portosumme stimmen überein")
 
     # -- Fotos ------------------------------------------------------------
 

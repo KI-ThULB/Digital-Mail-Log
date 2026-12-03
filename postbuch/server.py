@@ -4,8 +4,8 @@ Startet die Schnittstelle und liefert die Web-App aus einem Verzeichnis aus.
 Gedacht für Entwicklung, Vorführung und den Test auf dem eigenen Mobilgerät im
 selben Netz.
 
-**Nicht für den Betrieb geeignet.** Der Server bearbeitet Anfragen nacheinander,
-kennt kein TLS und keine Anmeldung. Für den Pilotbetrieb gehört die Anwendung
+**Nicht für den Betrieb geeignet.** Der Server kennt kein TLS und keine
+Anmeldung. Für den Pilotbetrieb gehört die Anwendung
 hinter einen Webserver, der TLS beendet und die Anmeldung durchführt; siehe
 ``docs/BETRIEB.md``.
 
@@ -21,9 +21,10 @@ import re
 import socket
 import subprocess
 from pathlib import Path
-from wsgiref.simple_server import WSGIRequestHandler, make_server
+from socketserver import ThreadingMixIn
+from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
-from .api import Application
+from .api import Application, create_app
 from .storage import Store
 
 WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
@@ -113,10 +114,24 @@ class StaticFiles:
         return [] if environ.get("REQUEST_METHOD") == "HEAD" else [data]
 
 
+def create_web_app():
+    """Web-App und Schnittstelle aus einem Prozess, für gunicorn.
+
+    Anlass: der Testbetrieb auf einem einzelnen Rechner (docs/TESTBETRIEB-MAC.md)
+    hat keinen vorgelagerten Webserver, der ``web/`` ausliefert. ``create_app``
+    allein kennt nur ``/api/``. Die Einstellungen kommen wie dort aus der
+    Umgebung, das Verzeichnis der Web-App aus ``POSTBUCH_WEB``.
+
+        gunicorn --workers 1 --threads 4 --bind 127.0.0.1:8000 "postbuch.server:create_web_app()"
+    """
+    return StaticFiles(create_app(), Path(os.environ.get("POSTBUCH_WEB") or WEB_ROOT))
+
+
 class _Handler(WSGIRequestHandler):
-    # Der Entwicklungsserver bedient eine Anfrage nach der anderen. Ohne Frist
-    # hielt ein einziger abgebrochener Upload – angekündigte Länge, aber nie
-    # gesendet – den ganzen Server an. Gefunden im Chaos-Lauf.
+    # Ohne Frist hielt ein einziger abgebrochener Upload – angekündigte Länge,
+    # aber nie gesendet – den Server an (S10, gefunden im Chaos-Lauf). Mit
+    # Threads hält er nur noch seinen eigenen Thread auf. Die Frist bleibt,
+    # damit solche Threads nicht unbegrenzt liegen bleiben.
     timeout = 30
 
     def log_message(self, fmt, *args):  # kürzere Protokollzeilen
@@ -229,6 +244,24 @@ def _local_addresses(port: int) -> list[str]:
     return zeilen
 
 
+class _ThreadingServer(ThreadingMixIn, WSGIServer):
+    """Ein Thread je Verbindung.
+
+    Anlass: Der Server bediente eine Verbindung nach der anderen. Seit der
+    Service Worker beim Installieren die Texterkennung mitholt, öffnet Chrome
+    mehrere Verbindungen zugleich, und eine geöffnete, aber nie benutzte
+    Verbindung hielt alle anderen bis zur Frist von 30 Sekunden an. Der
+    Speicher ist für Threads gebaut (eine SQLite-Verbindung je Thread), wie
+    unter gunicorn.
+    """
+
+    daemon_threads = True
+
+
+def baue_server(host: str, port: int, app):
+    return make_server(host, port, app, server_class=_ThreadingServer, handler_class=_Handler)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Entwicklungsserver des digitalen Postbuchs")
     parser.add_argument("--db", default=os.environ.get("POSTBUCH_DB", "postbuch.sqlite3"))
@@ -248,7 +281,7 @@ def main(argv=None) -> int:
         Application(store, development_user=args.benutzer, default_role="verwalten"),
         Path(args.web),
     )
-    server = make_server(args.host, args.port, app, handler_class=_Handler)
+    server = baue_server(args.host, args.port, app)
     print("Digitales Postbuch – Entwicklungsserver")
     print(f"  Datenbank : {Path(args.db).resolve() if args.db != ':memory:' else 'Arbeitsspeicher'}")
     print(f"  Fotos     : {store.photo_dir or '(keines)'}")

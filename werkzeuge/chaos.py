@@ -437,6 +437,8 @@ class Geraet(threading.Thread):
             for ergebnis in (antwort or {}).get("results", []):
                 if ergebnis.get("status") == "ok":
                     self.merke(ergebnis.get("entry"))
+                elif ergebnis.get("status") == "retry":
+                    self.lauf.zurueckgestellt += 1
         self.gesendet.extend(v for v in vorgaenge if isinstance(v, dict) and v.get("op") == "create")
 
     def berichtigen(self):
@@ -625,6 +627,12 @@ class Lauf:
         self.befunde = Befunde()
         self.bestaetigt = Bestaetigt()
         self.statistik = defaultdict(int)
+        # Vorgänge, die der Server in einer Übertragung wegen einer Sperre
+        # zurückgestellt hat. Dort antwortet er mit 200 und „retry“ je Vorgang,
+        # nicht mit 503. Ohne diese Zählung sah ein Lauf, dessen Geräte
+        # während der Sperre gerade übertrugen, so aus, als hätte die Sperre
+        # nicht gegriffen.
+        self.zurueckgestellt = 0
         self.pause = threading.Event()
         self._stoerungen_zeit: list[list] = []
         self.zufall = random.Random(seed)
@@ -867,7 +875,8 @@ def main(argv=None) -> int:
         befunde = lauf.ausfuehren()
         antworten = ", ".join(f"{k}: {v}" for k, v in sorted(lauf.statistik.items()))
         print(f"Runde {runde + 1}/{args.runden} · Seed {seed} · Server {art} · "
-              f"{len(lauf.bestaetigt.stand)} bestätigte Einträge · Antworten {antworten}")
+              f"{len(lauf.bestaetigt.stand)} bestätigte Einträge · Antworten {antworten} · "
+              f"zurückgestellte Vorgänge {lauf.zurueckgestellt}")
         print(befunde.bericht())
         print()
         gesamt += len(befunde.eintraege)

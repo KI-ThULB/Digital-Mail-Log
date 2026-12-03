@@ -34,6 +34,11 @@
     </header>
 
     <div id="hinweis" class="banner banner--warn" role="status" aria-live="polite" hidden></div>
+    <!-- Eigener Streifen, damit andere Hinweise ihn nicht verdrängen. -->
+    <div id="fassung-hinweis" class="banner banner--info" role="status" aria-live="polite" hidden>
+      Neue Fassung verfügbar –
+      <button id="fassung-neu-laden" class="ghost" type="button">neu laden</button>
+    </div>
 
     <main id="hauptbereich" tabindex="-1">
       <!-- ---------------------------------------------------------------- -->
@@ -286,7 +291,8 @@
               </label>
               <label class="field">
                 <span>Sendungsdatum</span>
-                <input id="datum" type="date" required />
+                <input id="datum" type="date" required aria-describedby="datum-hinweis" />
+                <small id="datum-hinweis" class="hint hint--warn" role="status" aria-live="polite" hidden></small>
               </label>
               <label class="field field--wide">
                 <span>Beschreibung des Inhalts</span>
@@ -359,6 +365,7 @@
     <footer class="footer">
       <span id="speicher-info" class="muted"></span>
       <span id="warteschlange" class="muted"></span>
+      <span id="fassung" class="muted"></span>
       <!-- Namensnennung, wie die Lizenz der Ortsdaten sie verlangt. -->
       <span class="muted">
         Ortsdaten:

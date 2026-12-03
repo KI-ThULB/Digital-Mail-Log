@@ -25,6 +25,7 @@ import {
 } from './adressen.js';
 import { ladeTabelle, pruefeAnschrift } from './plz.js';
 import { parsePostage, displayPostage } from './porto.js';
+import { pruefeSendungsdatum } from './datum.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, attrs = {}, children = []) => {
@@ -72,6 +73,13 @@ function formatDateTime(iso) {
 }
 
 const formatMoney = displayPostage;
+
+/** Hinweis unter dem Sendungsdatum. Schlägt vor, hält das Speichern nicht auf. */
+function pruefeDatum() {
+  const text = pruefeSendungsdatum($('datum').value, today());
+  $('datum-hinweis').textContent = text || '';
+  $('datum-hinweis').hidden = !text;
+}
 
 function today() {
   const now = new Date();
@@ -255,6 +263,7 @@ function fillForm(form) {
   $('beschreibung').value = form.description || '';
   $('art').value = form.shipment_type || '';
   $('datum').value = form.shipment_date || today();
+  pruefeDatum();
   $('porto').value =
     form.postage_cents === null || form.postage_cents === undefined
       ? ''
@@ -1823,6 +1832,8 @@ function wire() {
     state.filter.query = e.target.value.trim();
     renderList();
   });
+  $('datum').addEventListener('input', pruefeDatum);
+  $('datum').addEventListener('change', pruefeDatum);
   $('datum-von').addEventListener('change', (e) => { state.filter.date_from = e.target.value; renderList(); });
   $('datum-bis').addEventListener('change', (e) => { state.filter.date_to = e.target.value; renderList(); });
   $('filter-art').addEventListener('change', (e) => { state.filter.shipment_type = e.target.value; renderList(); });
@@ -1895,11 +1906,93 @@ function wire() {
   });
 }
 
+/* ------------------------------------------------------------------ *
+ * Fassung
+ *
+ * Anlass: Im mehrwöchigen Test blieb unklar, welche Fassung gerade lief. Die
+ * Fassung steht jetzt in der Fußzeile. Wechselt sie auf dem Server, während die
+ * App offen ist, oder übernimmt ein neuer Service Worker, erscheint ein Hinweis
+ * mit „neu laden“. Neu geladen wird nie ungefragt: ein halb ausgefülltes
+ * Formular ginge sonst verloren.
+ * ------------------------------------------------------------------ */
+
+const fassung = { geladen: null, server: null };
+
+function fassungAusWorker(worker) {
+  if (!worker) return null;
+  try {
+    return new URL(worker.scriptURL).searchParams.get('v');
+  } catch {
+    return null;
+  }
+}
+
+function zeigeFassung() {
+  const angezeigt = fassung.server || fassung.geladen || fassungAusWorker(navigator.serviceWorker?.controller);
+  $('fassung').textContent = angezeigt ? `Fassung ${angezeigt}` : '';
+}
+
+function bieteNeuladenAn() {
+  $('fassung-hinweis').hidden = false;
+}
+
+function pruefeFassung(session) {
+  const version = session?.version;
+  if (!version) return;
+  fassung.server = version;
+  if (fassung.geladen === null) {
+    fassung.geladen = version;
+  } else if (fassung.geladen !== version) {
+    bieteNeuladenAn();
+  }
+  zeigeFassung();
+  // Der Service Worker trägt die Fassung in seiner Adresse. Eine neue Adresse
+  // installiert ihn neu und erneuert die Zwischenspeicher (siehe sw.js).
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register(`sw.js?v=${encodeURIComponent(version)}`).catch(() => {
+      /* Offlinebetrieb ist dann eingeschränkt, die App läuft trotzdem. */
+    });
+  }
+}
+
+async function fassungNachfragen() {
+  try {
+    pruefeFassung(await api.session());
+  } catch {
+    /* ohne Netz: beim nächsten Mal */
+  }
+}
+
+function wireFassung() {
+  $('fassung-neu-laden').addEventListener('click', () => {
+    if (state.dirty && !window.confirm('Das Formular enthält ungespeicherte Angaben. Trotzdem neu laden?')) return;
+    location.reload();
+  });
+  if ('serviceWorker' in navigator) {
+    // Hatte die Seite schon einen Worker und übernimmt ein anderer, stammt die
+    // geladene Seite womöglich aus dem Zwischenspeicher der alten Fassung.
+    const vorher = navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      const neu = fassungAusWorker(navigator.serviceWorker.controller);
+      if (vorher && neu && neu !== fassungAusWorker(vorher)) bieteNeuladenAn();
+      zeigeFassung();
+    });
+  }
+  // Eine Poststelle lässt die App tagelang offen: beim Zurückkehren und
+  // stündlich nachsehen.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') fassungNachfragen();
+  });
+  setInterval(fassungNachfragen, 60 * 60 * 1000);
+}
+
 async function start() {
   wire();
   wireZuschnitt();
   wireKamera();
   wireEinfuegen();
+  wireFassung();
+  zeigeFassung();
   // Die Postleitzahltabelle ist eine Hilfe, keine Voraussetzung: fehlt sie,
   // bleibt die Prüfung stumm und alles andere funktioniert weiter.
   ladeTabelle().catch(() => {});
@@ -1908,6 +2001,7 @@ async function start() {
 
   try {
     state.session = await api.session();
+    pruefeFassung(state.session);
     $('kennung').textContent = state.session.development_mode
       ? `${state.session.actor} · Entwicklungsmodus ohne Anmeldung`
       : state.session.actor;
@@ -1945,12 +2039,8 @@ async function start() {
     fillForm(blankForm(wunsch));
     show('view-formular');
   }
-
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').catch(() => {
-      /* Offlinebetrieb ist dann eingeschränkt, die App läuft trotzdem. */
-    });
-  }
+  // Den Service Worker registriert pruefeFassung, sobald der Server die Fassung
+  // genannt hat. Ohne Netz bleibt die bestehende Registrierung in Kraft.
 }
 
 start();

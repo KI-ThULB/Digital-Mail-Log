@@ -27,7 +27,7 @@ import sqlite3
 from datetime import date, datetime, timezone
 from urllib.parse import parse_qs
 
-from . import matching
+from . import __version__, matching
 from .domain import (
     DIRECTIONS,
     SHIPMENT_TYPES,
@@ -166,7 +166,7 @@ class Application:
             raise ApiError(404, "Unbekannte Schnittstellenversion. Erwartet wird /api/v1.")
 
         if route == "/health" and method == "GET":
-            return self._json(200, {"status": "ok", "schema": "v1"})
+            return self._json(200, {"status": "ok", "schema": "v1", "version": __version__})
 
         actor, rights = self._identify(environ)
         if method in _STATE_CHANGING:
@@ -182,6 +182,9 @@ class Application:
                     "shipment_types": list(SHIPMENT_TYPES),
                     "directions": list(DIRECTIONS),
                     "development_mode": self.development_user is not None,
+                    # Die Web-App vergleicht diese Angabe mit der Fassung, die
+                    # sie geladen hat, und bietet bei Abweichung das Neuladen an.
+                    "version": __version__,
                 },
             )
 
@@ -415,8 +418,8 @@ class Application:
     def _export_csv(self, environ, actor, rights, query, *args):
         self._require(rights, "read")
         criteria = self._criteria(query)
-        criteria["limit"] = 1000
-        entries = self.store.entries(**criteria)
+        # Alle Treffer, nicht nur die erste Seite (siehe Store.iter_entries).
+        entries = self.store.iter_entries(**criteria)
         buffer = io.StringIO()
         writer = csv.writer(buffer, delimiter=";", quoting=csv.QUOTE_MINIMAL)
         writer.writerow(

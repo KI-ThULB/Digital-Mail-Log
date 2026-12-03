@@ -3,7 +3,7 @@
 Dieses Dokument richtet sich an die IT, die den Pilotbetrieb einrichtet.
 
 > **Der Entwicklungsserver ist nicht für den Betrieb geeignet.** Er kennt kein
-> TLS, keine Anmeldung und bearbeitet Anfragen nacheinander. Für den Pilotbetrieb
+> TLS und keine Anmeldung. Für den Pilotbetrieb
 > gehört die Anwendung hinter einen Webserver, der TLS beendet und die Anmeldung
 > durchführt.
 

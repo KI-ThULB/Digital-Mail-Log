@@ -24,6 +24,16 @@ vendor/tesseract/
 Zusammen rund 15 MB. Der Service Worker hält diese Dateien dauerhaft vor; ein
 Gerät lädt sie genau einmal und arbeitet danach auch ohne Netz.
 
+## Prüfsummen
+
+Das Skript vergleicht jede geholte Datei mit `PRUEFSUMMEN.sha256` und entfernt
+alles wieder, wenn eine Summe nicht stimmt. Die Dateien laufen später als
+Skript im Ursprung der Anwendung; eine unterwegs veränderte Datei hätte dort
+dieselben Rechte wie die App selbst. Die Summe der Sprachdaten stimmt mit dem
+npm-Paket `@tesseract.js-data/deu` 1.0.0 überein, also mit einer zweiten,
+unabhängigen Quelle. Ein Wechsel der Fassung verlangt neue Summen und einen
+Vermerk in `docs/ENTSCHEIDUNGEN.md`.
+
 ## Warum diese Dateien nicht im Repository liegen
 
 Sie sind groß, unveränderlich und stammen von außen. Im Repository würden sie

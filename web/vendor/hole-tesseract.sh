@@ -50,6 +50,24 @@ cp "$ARBEIT/core/LICENSE" "$ZIEL/LIZENZ-tesseract-core.txt" 2>/dev/null || true
 echo "3/3  Sprachdaten ${SPRACHE} laden …"
 curl -fsSL "${TESSDATA_URL}/${SPRACHE}.traineddata.gz" -o "$ZIEL/lang/${SPRACHE}.traineddata.gz"
 
+echo "     Prüfsummen vergleichen …"
+# Anlass (OWASP A03:2025, Lieferkette): Die Sprachdaten kamen ohne jede Prüfung von einem fremden
+# Server, und alles hier wird später als Skript im Ursprung der Anwendung
+# ausgeführt. Die Summen in PRUEFSUMMEN.sha256 sind am 03.12.2026 festgehalten;
+# die der Sprachdaten stimmt mit dem npm-Paket @tesseract.js-data/deu 1.0.0
+# überein, also mit einer zweiten, unabhängigen Quelle. Eine neue Fassung
+# braucht neue Summen – das ist gewollt.
+if command -v sha256sum >/dev/null 2>&1; then
+  PRUEFE=(sha256sum -c --quiet)
+else
+  PRUEFE=(shasum -a 256 -c --quiet)   # macOS
+fi
+if ! (cd "$ZIEL/.." && "${PRUEFE[@]}" PRUEFSUMMEN.sha256); then
+  echo "FEHLER: Prüfsummen stimmen nicht. Die geholten Dateien werden entfernt." >&2
+  rm -rf "$ZIEL"
+  exit 1
+fi
+
 cat > "$ZIEL/FASSUNGEN.txt" <<EOF
 tesseract.js      ${TESSERACT_VERSION}
 tesseract.js-core ${CORE_VERSION}

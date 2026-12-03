@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Tägliche Sicherung der Test-App. Vorlage für einrichten.sh, wie
+  de.thulb.postbuch.test.plist.vorlage.
+
+  12:30 Uhr, weil der Rechner dann sicher an ist. Schläft er zu dieser Zeit,
+  holt launchd die Sicherung beim Aufwachen nach. War er ausgeschaltet, fällt
+  sie für diesen Tag aus.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>de.thulb.postbuch.sicherung</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>@DATEN@/app/werkzeuge/testbetrieb/sicherung.sh</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>POSTBUCH_TESTDATEN</key>
+    <string>@DATEN@</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>12</integer>
+    <key>Minute</key>
+    <integer>30</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>@DATEN@/protokoll/sicherung.log</string>
+  <key>StandardErrorPath</key>
+  <string>@DATEN@/protokoll/sicherung.log</string>
+</dict>
+</plist>

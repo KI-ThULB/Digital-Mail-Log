@@ -23,7 +23,7 @@ import subprocess
 from pathlib import Path
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
-from .api import Application
+from .api import Application, create_app
 from .storage import Store
 
 WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
@@ -111,6 +111,19 @@ class StaticFiles:
         headers.extend(STATIC_SECURITY_HEADERS)
         start_response("200 OK", headers)
         return [] if environ.get("REQUEST_METHOD") == "HEAD" else [data]
+
+
+def create_web_app():
+    """Web-App und Schnittstelle aus einem Prozess, für gunicorn.
+
+    Anlass: der Testbetrieb auf einem einzelnen Rechner (docs/TESTBETRIEB-MAC.md)
+    hat keinen vorgelagerten Webserver, der ``web/`` ausliefert. ``create_app``
+    allein kennt nur ``/api/``. Die Einstellungen kommen wie dort aus der
+    Umgebung, das Verzeichnis der Web-App aus ``POSTBUCH_WEB``.
+
+        gunicorn --workers 1 --threads 4 --bind 127.0.0.1:8000 "postbuch.server:create_web_app()"
+    """
+    return StaticFiles(create_app(), Path(os.environ.get("POSTBUCH_WEB") or WEB_ROOT))
 
 
 class _Handler(WSGIRequestHandler):

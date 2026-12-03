@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Test-App des digitalen Postbuchs als launchd-Agent.
+  Vorlage: einrichten.sh ersetzt @DATEN@ und legt das Ergebnis unter
+  ~/Library/LaunchAgents/de.thulb.postbuch.test.plist ab.
+
+  RunAtLoad startet beim Anmelden, KeepAlive startet nach einem Absturz neu.
+  ThrottleInterval verhindert, dass ein dauerhaft scheiternder Start den
+  Rechner beschäftigt: höchstens ein Versuch je zehn Sekunden.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>de.thulb.postbuch.test</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>@DATEN@/app/werkzeuge/testbetrieb/start.sh</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>POSTBUCH_TESTDATEN</key>
+    <string>@DATEN@</string>
+  </dict>
+  <key>WorkingDirectory</key>
+  <string>@DATEN@</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>@DATEN@/protokoll/server.log</string>
+  <key>StandardErrorPath</key>
+  <string>@DATEN@/protokoll/server.log</string>
+</dict>
+</plist>

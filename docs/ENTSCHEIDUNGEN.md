@@ -483,3 +483,25 @@ ergeben eine Fassung statt eines Konflikts. Das Ergebnis ist dasselbe.
 Kennung erhalten. Dann ist die Wiederholung an dieser Kennung erkennbar statt
 am Inhalt.
 
+
+---
+
+## E19 · Testbetrieb auf einem Mac mit fester Kennung (03.12.2026)
+
+**Entscheidung.** Für den mehrwöchigen Test mit Testsendungen läuft die App auf
+einem einzelnen Mac unter gunicorn, mit `POSTBUCH_DEV_USER` und ohne
+vorgelagerten Webserver. Der Server lauscht nur an `127.0.0.1`. Daten liegen
+in `~/Postbuch-Test`, außerhalb jeder Synchronisation. Der Code ist eine Kopie
+eines committeten Stands (`werkzeuge/testbetrieb/`, `docs/TESTBETRIEB-MAC.md`).
+
+**Anlass.** Die App soll über Wochen so benutzt werden, wie die Poststelle sie
+benutzen würde: installiert, ohne Netz startfähig, mit echten Abläufen, aber
+ohne echte Postdaten. Ein Server mit Anmeldung steht dafür noch nicht bereit.
+
+**Preis.** Keine Anmeldung und keine Verschlüsselung. Wer an diesem Mac
+angemeldet ist, schreibt als die eingetragene Kennung. Deshalb nur
+Testsendungen. Die feste Kennung widerspricht der Regel „nie im Betrieb“. Sie
+gilt hier, weil kein anderes Gerät den Server erreicht.
+
+**Zurückzunehmen, wenn.** Ein Server mit Anmeldung nach `docs/BETRIEB.md`
+bereitsteht oder echte Postdaten erfasst werden sollen.

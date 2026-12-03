@@ -62,7 +62,7 @@ archiv/       Abgelöste Entwürfe mit Begründung
 
 Weiterführend: [Unterlagen für den Pilotbetrieb](docs/pilot/) ·
 [Architektur](docs/ARCHITEKTUR.md) ·
-[Betrieb](docs/BETRIEB.md) · [Sicherheit](docs/SICHERHEIT.md) ·
+[Betrieb](docs/BETRIEB.md) · [Testbetrieb auf einem Mac](docs/TESTBETRIEB-MAC.md) · [Sicherheit](docs/SICHERHEIT.md) ·
 [Entscheidungen](docs/ENTSCHEIDUNGEN.md) ·
 [Entwicklungsplan](docs/ENTWICKLUNGSPLAN.md) · [Teststatus](docs/TESTSTATUS.md)
 

@@ -60,6 +60,10 @@ Die Browsertests brauchen `pip install playwright pillow` und Chromium. Nach
 - `werkzeuge/chaos.py` – Chaos-Lauf gegen einen echten Serverprozess, mit
   Invarianten statt Einzelprüfungen. Nach Änderungen an `postbuch/` oder an
   der Warteschlange in `web/js/api.js` laufen lassen.
+- `docs/TESTBETRIEB-MAC.md`, `werkzeuge/testbetrieb/` – Test-App auf einem
+  Mac unter `~/Postbuch-Test` (E19). Die Fassung steht allein in
+  `postbuch/__init__.py` und muss bei jeder ausgelieferten Änderung steigen,
+  sonst erneuert der Service Worker seine Zwischenspeicher nicht.
 - `docs/pilot/` – Handreichung (Quelle ist die `.md`), Messprotokoll,
   Erhebungsbogen, Kurzpapier IT.
 

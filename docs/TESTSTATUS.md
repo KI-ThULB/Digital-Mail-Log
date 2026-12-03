@@ -9,12 +9,12 @@ Stand 03.12.2026.
 | Fachkern (`tests/test_domain.py`) | 38 | bestanden |
 | Speicherung (`tests/test_storage.py`) | 21 | bestanden |
 | Schnittstelle (`tests/test_api.py`) | 25 | bestanden |
-| Entwicklungsserver (`tests/test_server.py`) | 6 | bestanden |
+| Entwicklungsserver und Web-App für gunicorn (`tests/test_server.py`) | 7 | bestanden |
 | Sicherheit nach OWASP (`tests/test_sicherheit.py`) | 36 | bestanden |
 | Chaos: Server und Warteschlange im Browser (`tests/test_chaos.py`) | 3 | bestanden |
 | Adressparser, Postleitzahlprüfung, Portokorpus, Bildvorbereitung, Sendungsdatum (`tests/js/`) | 76 | bestanden |
 | Oberfläche im Browser (`tests/test_oberflaeche.py`) | 23 | bestanden |
-| **Summe** | **228** | **bestanden** |
+| **Summe** | **229** | **bestanden** |
 | Chaos-Lauf (`werkzeuge/chaos.py`), siehe unten | 10 Runden | ohne Befund |
 
 Umgebung des Laufs: Linux, Python 3.13.18, Node 22.23.5, gunicorn 27.0.1,
@@ -22,7 +22,7 @@ Chromium über Playwright, Texterkennung tesseract.js 7.0.0 eingerichtet. Die
 Bauumgebung prüft zusätzlich Python 3.11 und Node 20. Der Umfang vom
 08.10.2026 (180 Prüfungen) lief damals auch auf macOS 26.5 mit Python 3.13.8
 und Node 24.11.1 durch. Die neuen Prüfstrecken sind auf dem Mac noch nicht
-gelaufen. Nachtrag 03.12.2026: Der Umfang von 228 Prüfungen und ein
+gelaufen. Nachtrag 03.12.2026: Der Umfang von 229 Prüfungen und ein
 Chaos-Lauf mit internem Server liefen auf macOS 27.2 mit Python 3.13.8,
 Node 24.11.1 und gunicorn 27.0.1 durch.
 
@@ -418,3 +418,12 @@ gelten die Punkte in `docs/BETRIEB.md`, Abschnitt 8.
     Liegt das Datum mehr als 30 Tage in der Zukunft oder mehr als ein Jahr
     zurück, steht jetzt ein Hinweis unter dem Feld. Gespeichert wird
     trotzdem, Nachträge und angekündigte Sendungen bleiben möglich.
+28. **Nach einer Wiederherstellung blieb der Server der Test-App aus.**
+    Beim ersten Durchspielen des Testbetriebs auf dem Mac
+    (`docs/TESTBETRIEB-MAC.md`): `launchctl bootout` kehrt zurück, bevor der
+    Dienst abgemeldet ist, das sofort folgende Anmelden scheiterte mit
+    „Input/output error“. Die Skripte warten jetzt auf die Abmeldung und
+    wiederholen das Anmelden. Danach durchgespielt: Sicherung,
+    Wiederherstellung mit Belegfoto, Neustart nach hartem Beenden,
+    Aktualisierung mit vorheriger Sicherung. Kein automatischer Test, weil
+    er launchd und die Anmeldung am Mac braucht.

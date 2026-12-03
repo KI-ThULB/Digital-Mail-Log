@@ -12,6 +12,8 @@ set -euo pipefail
 DATEN="${POSTBUCH_TESTDATEN:-$HOME/Postbuch-Test}"
 # shellcheck source=/dev/null
 source "$DATEN/umgebung.sh"
+# shellcheck source=launchd.sh
+source "$(dirname "$0")/launchd.sh"
 AGENT="de.thulb.postbuch.test"
 
 if [ $# -eq 0 ]; then
@@ -26,8 +28,7 @@ if [ ! -f "$QUELLE/postbuch.sqlite3" ]; then
   exit 1
 fi
 
-DOMAENE="gui/$(id -u)"
-launchctl bootout "$DOMAENE/$AGENT" 2>/dev/null || true
+agent_anhalten "$AGENT"
 # Warten, bis gunicorn die Datenbank freigegeben hat.
 for _ in $(seq 1 20); do
   lsof -nP -iTCP:8000 -sTCP:LISTEN >/dev/null 2>&1 || break
@@ -48,5 +49,10 @@ else
   mkdir -p "$POSTBUCH_FOTOS"
 fi
 
-launchctl bootstrap "$DOMAENE" "$HOME/Library/LaunchAgents/$AGENT.plist"
-echo "Stand $1 wiederhergestellt. Der vorige Stand liegt in $BEISEITE"
+agent_starten "$AGENT"
+if server_bereit >/dev/null; then
+  echo "Stand $1 wiederhergestellt, Server läuft. Der vorige Stand liegt in $BEISEITE"
+else
+  echo "Stand $1 wiederhergestellt, aber der Server antwortet nicht. Protokoll: $DATEN/protokoll/server.log" >&2
+  exit 1
+fi

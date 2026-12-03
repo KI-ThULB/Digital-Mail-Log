@@ -10,10 +10,11 @@
 set -euo pipefail
 
 DATEN="${POSTBUCH_TESTDATEN:-$HOME/Postbuch-Test}"
-DOMAENE="gui/$(id -u)"
+# shellcheck source=launchd.sh
+source "$(dirname "$0")/launchd.sh"
 
 for agent in de.thulb.postbuch.test de.thulb.postbuch.sicherung; do
-  launchctl bootout "$DOMAENE/$agent" 2>/dev/null || true
+  agent_anhalten "$agent"
   rm -f "$HOME/Library/LaunchAgents/$agent.plist"
 done
 rm -rf "$DATEN/app" "$DATEN/app.neu" "$DATEN/app.vorher"

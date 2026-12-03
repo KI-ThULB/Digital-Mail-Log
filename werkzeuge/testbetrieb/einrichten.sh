@@ -20,7 +20,6 @@ REPO="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 REF="${1:-HEAD}"
 DATEN="${POSTBUCH_TESTDATEN:-$HOME/Postbuch-Test}"
 AGENTEN="$HOME/Library/LaunchAgents"
-DOMAENE="gui/$(id -u)"
 
 case "$DATEN" in
   *Nextcloud*|*"Mobile Documents"*|*iCloud*)
@@ -78,8 +77,10 @@ if [ -d "$REPO/web/vendor/tesseract" ]; then
 fi
 printf 'Fassung %s\nCommit %s\nEingerichtet %s\n' "$FASSUNG" "$COMMIT" "$(date '+%Y-%m-%d %H:%M:%S')" > "$NEU/EINGERICHTET.txt"
 
-launchctl bootout "$DOMAENE/de.thulb.postbuch.test" 2>/dev/null || true
-launchctl bootout "$DOMAENE/de.thulb.postbuch.sicherung" 2>/dev/null || true
+# shellcheck source=launchd.sh
+source "$NEU/werkzeuge/testbetrieb/launchd.sh"
+agent_anhalten de.thulb.postbuch.test
+agent_anhalten de.thulb.postbuch.sicherung
 
 # Den vorigen Stand eine Aktualisierung lang aufheben, für den Rückweg.
 rm -rf "$DATEN/app.vorher"
@@ -90,18 +91,14 @@ mkdir -p "$AGENTEN"
 for agent in de.thulb.postbuch.test de.thulb.postbuch.sicherung; do
   sed "s|@DATEN@|$DATEN|g" "$DATEN/app/werkzeuge/testbetrieb/$agent.plist.vorlage" > "$AGENTEN/$agent.plist"
   plutil -lint -s "$AGENTEN/$agent.plist"
-  launchctl bootstrap "$DOMAENE" "$AGENTEN/$agent.plist"
+  agent_starten "$agent"
 done
 
-# Warten, bis der Server antwortet.
-for _ in $(seq 1 40); do
-  if ANTWORT="$(curl -fsS http://127.0.0.1:8000/api/v1/health 2>/dev/null)"; then
-    echo "Server läuft: $ANTWORT"
-    echo "Adresse: http://127.0.0.1:8000/"
-    exit 0
-  fi
-  sleep 0.5
-done
+if ANTWORT="$(server_bereit)"; then
+  echo "Server läuft: $ANTWORT"
+  echo "Adresse: http://127.0.0.1:8000/"
+  exit 0
+fi
 echo "Der Server antwortet nicht. Protokoll: $DATEN/protokoll/server.log" >&2
 tail -n 20 "$DATEN/protokoll/server.log" >&2 || true
 exit 1

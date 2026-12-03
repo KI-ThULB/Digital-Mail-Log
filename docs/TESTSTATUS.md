@@ -413,7 +413,15 @@ gelten die Punkte in `docs/BETRIEB.md`, Abschnitt 8.
     Fassung, während die App offen ist, erscheint „Neue Fassung verfügbar –
     neu laden“. Neu geladen wird erst auf Knopfdruck, damit ein offenes
     Formular nicht verloren geht. Im Browser nachgestellt, indem die Fassung
-    des Servers während des Tests wechselt.
+    des Servers während des Tests wechselt. Nebenwirkung: Der Service Worker
+    holt jetzt beim Installieren die Texterkennung mit, Chromium öffnet dafür
+    mehr Verbindungen zugleich. Der Prüfserver der Browsertests bediente sie
+    nacheinander, und in etwa einem von sechs Läufen wartete ein Test 30
+    Sekunden vergeblich auf die Sitzung. Er arbeitet jetzt mit Threads wie
+    gunicorn. Danach acht Läufe ohne Ausfall, in der halben Zeit. Im ersten
+    Gesamtlauf danach fiel noch einmal ein Test mit derselben Wartezeit aus,
+    welcher, ist nicht festgehalten. In 16 weiteren Läufen kam es nicht
+    wieder. Bei einem erneuten Ausfall Namen und Ablauf hier nachtragen.
 27. **Ein vertipptes Jahr im Sendungsdatum fiel erst in der Auswertung auf.**
     Liegt das Datum mehr als 30 Tage in der Zukunft oder mehr als ein Jahr
     zurück, steht jetzt ein Hinweis unter dem Feld. Gespeichert wird

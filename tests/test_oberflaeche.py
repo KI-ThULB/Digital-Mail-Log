@@ -21,7 +21,8 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
-from wsgiref.simple_server import WSGIRequestHandler, make_server
+from socketserver import ThreadingMixIn
+from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 try:  # pragma: no cover - Umgebungsabhängig
     from playwright.sync_api import sync_playwright
@@ -40,6 +41,19 @@ TESSERACT = WEB / "vendor" / "tesseract" / "tesseract.min.js"
 class _Quiet(WSGIRequestHandler):
     def log_message(self, *args):
         pass
+
+
+class _ThreadedServer(ThreadingMixIn, WSGIServer):
+    """Prüfserver mit einem Thread je Verbindung, wie gunicorn im Testbetrieb.
+
+    Anlass: Seit der Service Worker die Texterkennung beim Installieren
+    mitholt, öffnet Chromium mehr Verbindungen zugleich. Der bisherige Server
+    bediente eine nach der anderen, und eine geöffnete, aber nie benutzte
+    Verbindung hielt ihn an. Ein Test wartete dann gelegentlich 30 Sekunden
+    vergeblich auf die Sitzung.
+    """
+
+    daemon_threads = True
 
 
 def _free_port() -> int:
@@ -219,7 +233,9 @@ class BrowserFlow(unittest.TestCase):
             Application(cls.store, development_user="prueflauf", default_role="verwalten"), WEB
         )
         cls.port = _free_port()
-        cls.server = make_server("127.0.0.1", cls.port, app, handler_class=_Quiet)
+        cls.server = make_server(
+            "127.0.0.1", cls.port, app, server_class=_ThreadedServer, handler_class=_Quiet
+        )
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
         cls.base = f"http://127.0.0.1:{cls.port}/"

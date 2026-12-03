@@ -341,6 +341,63 @@ class BrowserFlow(unittest.TestCase):
         page.click('#view-formular [data-zurueck]')
         self.assertEqual(sichtbar(), ["view-liste"])
 
+    def test_fassung_in_fusszeile_und_hinweis_bei_neuer_fassung(self):
+        """Anlass: Welche Fassung lief, war im Testbetrieb nicht zu sehen.
+
+        Die Fassung steht in der Fußzeile, der Service Worker trägt sie in
+        seinen Zwischenspeichern. Wechselt sie auf dem Server, während die App
+        offen ist, erscheint der Hinweis zum Neuladen, und die Zwischenspeicher
+        der alten Fassung verschwinden.
+        """
+        from unittest import mock
+
+        import postbuch.api
+        from postbuch import __version__
+
+        page = self.page
+        page.goto(self.base)
+        page.wait_for_selector("#fassung:not(:empty)")
+        self.assertEqual(page.text_content("#fassung"), f"Fassung {__version__}")
+        self.assertTrue(page.is_hidden("#fassung-hinweis"))
+        page.wait_for_function(
+            "async (v) => (await caches.keys()).includes(`postbuch-v${v}-shell`)", arg=__version__
+        )
+
+        with mock.patch.object(postbuch.api, "__version__", "99.0.0-test"):
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            page.wait_for_selector("#fassung-hinweis:not([hidden])")
+            self.assertIn("Neue Fassung verfügbar", page.text_content("#fassung-hinweis"))
+            page.wait_for_function(
+                "async () => { const k = await caches.keys();"
+                " return k.includes('postbuch-v99.0.0-test-shell') && !k.some((n) => n.includes('" + __version__ + "')); }",
+                timeout=20000,
+            )
+        self.assertEqual(self.errors, [])
+
+    def test_unplausibles_sendungsdatum_wird_angemerkt_nicht_abgewiesen(self):
+        """Anlass: ein vertipptes Jahr fiel erst in der Auswertung auf."""
+        from datetime import date, timedelta
+
+        page = self.page
+        page.goto(self.base)
+        page.wait_for_selector("#kennung:not(:empty)")
+        page.click("#neu")
+        page.click('[data-richtung-wahl="incoming"]')
+        self.assertTrue(page.is_hidden("#datum-hinweis"), "Heute ist unauffällig")
+
+        page.fill("#datum", (date.today() + timedelta(days=45)).isoformat())
+        self.assertIn("in der Zukunft", page.text_content("#datum-hinweis"))
+        page.fill("#datum", (date.today() - timedelta(days=400)).isoformat())
+        self.assertIn("mehr als ein Jahr zurück", page.text_content("#datum-hinweis"))
+
+        # Vorschlagen statt abweisen: gespeichert wird trotzdem.
+        page.fill("#absender-org", "Musterverlag Nachtrag")
+        page.click("#speichern")
+        page.wait_for_selector("#hinweis:not([hidden])")
+        self.assertIn("Gespeichert", page.text_content("#hinweis"))
+        self.assertTrue(page.is_hidden("#datum-hinweis"), "Neues Formular, neues Datum")
+        self.assertEqual(self.errors, [])
+
     def test_richtungswechsel_entfernt_kostenfelder_mit_warnung(self):
         page = self.page
         page.goto(self.base)

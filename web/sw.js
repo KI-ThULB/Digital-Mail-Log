@@ -15,7 +15,13 @@
  *   sind und offline gebraucht werden.
  */
 
-const VERSION = 'postbuch-v1';
+// Die Fassung kommt aus der Adresse, unter der die App den Service Worker
+// registriert (``sw.js?v=0.3.0``), und diese aus /api/v1/session. Eine neue
+// Fassung ist damit eine neue Adresse: der Browser installiert den Worker neu,
+// und ``activate`` räumt die Zwischenspeicher der alten Fassung ab. Ohne
+// Angabe (alte Registrierung) bleibt es beim bisherigen Namen.
+const FASSUNG = new URL(self.location.href).searchParams.get('v') || '1';
+const VERSION = `postbuch-v${FASSUNG}`;
 const SHELL = `${VERSION}-shell`;
 const VENDOR = `${VERSION}-vendor`;
 
@@ -30,6 +36,7 @@ const SHELL_FILES = [
   'js/adressen.js',
   'js/plz.js',
   'js/porto.js',
+  'js/datum.js',
   // Die Postleitzahltabelle gehört zur App: die Prüfung soll auch ohne Netz
   // arbeiten – eine Poststelle im Keller hat oft keines.
   'daten/plz-orte.txt',
@@ -37,12 +44,29 @@ const SHELL_FILES = [
   'icons/icon.svg',
 ];
 
+// Die Texterkennung. Sie liegt je Fassung in einem eigenen Zwischenspeicher
+// und wird beim Installieren gleich mitgeholt: sonst wäre sie nach einem
+// Fassungswechsel erst nach der nächsten Erkennung mit Netz wieder offline da.
+// Fehlt sie auf dem Server (hole-tesseract.sh nicht gelaufen), scheitert die
+// Installation daran nicht.
+const VENDOR_FILES = [
+  'vendor/tesseract/FASSUNGEN.txt',
+  'vendor/tesseract/tesseract.min.js',
+  'vendor/tesseract/worker.min.js',
+  'vendor/tesseract/core/tesseract-core-lstm.wasm.js',
+  'vendor/tesseract/core/tesseract-core-simd-lstm.wasm.js',
+  'vendor/tesseract/core/tesseract-core-relaxedsimd-lstm.wasm.js',
+  'vendor/tesseract/lang/deu.traineddata.gz',
+];
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(SHELL)
-      .then((cache) => cache.addAll(SHELL_FILES))
-      .then(() => self.skipWaiting()),
+    Promise.all([
+      caches.open(SHELL).then((cache) => cache.addAll(SHELL_FILES)),
+      caches
+        .open(VENDOR)
+        .then((cache) => Promise.allSettled(VENDOR_FILES.map((file) => cache.add(file)))),
+    ]).then(() => self.skipWaiting()),
   );
 });
 
@@ -51,7 +75,7 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((names) =>
-        Promise.all(names.filter((name) => !name.startsWith(VERSION)).map((name) => caches.delete(name))),
+        Promise.all(names.filter((name) => name !== SHELL && name !== VENDOR).map((name) => caches.delete(name))),
       )
       .then(() => self.clients.claim()),
   );

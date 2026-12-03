@@ -513,6 +513,33 @@ class Store:
         ids = [r["id"] for r in self._db.execute(" ".join(sql), args)]
         return tuple(self.get_entry(i) for i in ids)
 
+    def iter_entries(self, *, page_size: int = 500, **criteria):
+        """Alle Treffer, seitenweise gelesen, ohne Obergrenze.
+
+        Anlass: Export und Portosumme lasen über ``entries`` höchstens 1000
+        Einträge und schnitten den Rest still ab. Eine Abrechnung mit mehr
+        Sendungen war damit falsch, ohne dass es jemand bemerkte. Gelesen wird
+        in einer Lesetransaktion, damit eine gleichzeitig angelegte Sendung die
+        Seiten nicht verschiebt (sonst doppelte oder fehlende Zeilen).
+        """
+        criteria.pop("limit", None)
+        criteria.pop("offset", None)
+        db = self._db
+        own = not db.in_transaction
+        if own:
+            db.execute("BEGIN")
+        try:
+            offset = 0
+            while True:
+                page = self.entries(**criteria, limit=page_size, offset=offset)
+                yield from page
+                if len(page) < page_size:
+                    break
+                offset += len(page)
+        finally:
+            if own and db.in_transaction:
+                db.execute("COMMIT")
+
     def postage_summary(self, **criteria) -> dict:
         """Portosummen für die Kostenstellenabrechnung.
 
@@ -520,12 +547,11 @@ class Store:
         Stornierte Sendungen bleiben außen vor.
         """
         criteria = {**criteria, "direction": "outgoing", "status": "active"}
-        criteria.setdefault("limit", 1000)
         by_psp: dict[str, dict] = {}
         total = 0
         unknown = 0
         count = 0
-        for entry in self.entries(**criteria):
+        for entry in self.iter_entries(**criteria):
             fields = entry.current.fields
             count += 1
             key = fields.psp_element or ""

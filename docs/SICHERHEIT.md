@@ -183,6 +183,9 @@ deshalb ihre Zusammenführung wieder auf. **Behoben** in der Speicherung.
 Der Pfadvergleich war ein Vergleich von Zeichenketten: `/x/web` ließ auch
 `/x/web-alt` durch. Ein einziger abgebrochener Upload hielt den nacheinander
 arbeitenden Server ohne Zeitlimit an. **Behoben**, Zeitlimit 30 Sekunden.
+Nachtrag 03.12.2026: Der Server arbeitet inzwischen mit einem Thread je
+Verbindung. Eine hängende Verbindung hält nur noch ihren eigenen Thread auf,
+das Zeitlimit bleibt.
 
 ### S11 · Technische Kennungen ungeprüft
 

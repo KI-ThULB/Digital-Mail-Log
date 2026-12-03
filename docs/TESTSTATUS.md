@@ -9,12 +9,12 @@ Stand 03.12.2026.
 | Fachkern (`tests/test_domain.py`) | 38 | bestanden |
 | Speicherung (`tests/test_storage.py`) | 21 | bestanden |
 | Schnittstelle (`tests/test_api.py`) | 25 | bestanden |
-| Entwicklungsserver und Web-App für gunicorn (`tests/test_server.py`) | 7 | bestanden |
+| Entwicklungsserver und Web-App für gunicorn (`tests/test_server.py`) | 8 | bestanden |
 | Sicherheit nach OWASP (`tests/test_sicherheit.py`) | 36 | bestanden |
 | Chaos: Server und Warteschlange im Browser (`tests/test_chaos.py`) | 3 | bestanden |
 | Adressparser, Postleitzahlprüfung, Portokorpus, Bildvorbereitung, Sendungsdatum (`tests/js/`) | 76 | bestanden |
 | Oberfläche im Browser (`tests/test_oberflaeche.py`) | 23 | bestanden |
-| **Summe** | **229** | **bestanden** |
+| **Summe** | **230** | **bestanden** |
 | Chaos-Lauf (`werkzeuge/chaos.py`), siehe unten | 10 Runden | ohne Befund |
 
 Umgebung des Laufs: Linux, Python 3.13.18, Node 22.23.5, gunicorn 27.0.1,
@@ -22,7 +22,7 @@ Chromium über Playwright, Texterkennung tesseract.js 7.0.0 eingerichtet. Die
 Bauumgebung prüft zusätzlich Python 3.11 und Node 20. Der Umfang vom
 08.10.2026 (180 Prüfungen) lief damals auch auf macOS 26.5 mit Python 3.13.8
 und Node 24.11.1 durch. Die neuen Prüfstrecken sind auf dem Mac noch nicht
-gelaufen. Nachtrag 03.12.2026: Der Umfang von 229 Prüfungen und ein
+gelaufen. Nachtrag 03.12.2026: Der Umfang von 230 Prüfungen und ein
 Chaos-Lauf mit internem Server liefen auf macOS 27.2 mit Python 3.13.8,
 Node 24.11.1 und gunicorn 27.0.1 durch.
 
@@ -418,10 +418,9 @@ gelten die Punkte in `docs/BETRIEB.md`, Abschnitt 8.
     mehr Verbindungen zugleich. Der Prüfserver der Browsertests bediente sie
     nacheinander, und in etwa einem von sechs Läufen wartete ein Test 30
     Sekunden vergeblich auf die Sitzung. Er arbeitet jetzt mit Threads wie
-    gunicorn. Danach acht Läufe ohne Ausfall, in der halben Zeit. Im ersten
-    Gesamtlauf danach fiel noch einmal ein Test mit derselben Wartezeit aus,
-    welcher, ist nicht festgehalten. In 16 weiteren Läufen kam es nicht
-    wieder. Bei einem erneuten Ausfall Namen und Ablauf hier nachtragen.
+    gunicorn. Danach acht Läufe ohne Ausfall, in der halben Zeit. Die übrigen
+    gelegentlichen Ausfälle im Gesamtlauf lagen an den Chaos-Tests, siehe
+    Befund 30.
 27. **Ein vertipptes Jahr im Sendungsdatum fiel erst in der Auswertung auf.**
     Liegt das Datum mehr als 30 Tage in der Zukunft oder mehr als ein Jahr
     zurück, steht jetzt ein Hinweis unter dem Feld. Gespeichert wird
@@ -435,3 +434,23 @@ gelten die Punkte in `docs/BETRIEB.md`, Abschnitt 8.
     Wiederherstellung mit Belegfoto, Neustart nach hartem Beenden,
     Aktualisierung mit vorheriger Sicherung. Kein automatischer Test, weil
     er launchd und die Anmeldung am Mac braucht.
+29. **Eine offene, nie benutzte Verbindung hielt den Entwicklungsserver
+    an.** Er bediente Verbindungen nacheinander. Chrome öffnet Verbindungen
+    auf Vorrat, und seit der Service Worker die Texterkennung beim
+    Installieren mitholt, auch mehrere zugleich. Die Seite konnte dann bis
+    zur Frist von 30 Sekunden stehen. Jetzt ein Thread je Verbindung wie
+    unter gunicorn, die Frist bleibt. Nachgestellt in `tests/test_server.py`:
+    Der alte Server antwortete neben einer offenen Verbindung binnen fünf
+    Sekunden nicht, der neue sofort.
+30. **Zwei Chaos-Tests scheiterten gelegentlich, ohne dass die App fehlte.**
+    Der Browsertest der Warteschlange füllte sie manchmal, bevor die App ihre
+    eigene Übertragung am Ende des Starts erledigt hatte. Die App leerte sie
+    dann ungestört, und die Störungen griffen ins Leere. Der Test wartet jetzt
+    auf die Anzeige der Warteschlange. Der kurze Chaos-Lauf verlangte eine
+    Antwort 503 während der Datenbanksperre. Gesammelte Übertragungen melden
+    die Sperre aber mit 200 und „retry“ je Vorgang, und welche Art Anfrage in
+    die Sperrzeit fällt, hängt vom Zeitablauf ab. In etwa jedem sechsten Lauf
+    kam keine 503 zustande. Der Lauf zählt jetzt auch die zurückgestellten
+    Vorgänge, der Test verlangt eines von beiden. In zehn Läufen kamen
+    zusammen mindestens fünf solcher Fälle zustande. Danach sechs Gesamtläufe
+    ohne Ausfall.

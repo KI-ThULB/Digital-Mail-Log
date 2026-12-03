@@ -138,3 +138,39 @@ class WebAppFuerGunicorn(unittest.TestCase):
                 self.assertEqual(sitzung["version"], __version__)
             finally:
                 app.app.store.close()
+
+
+class EntwicklungsserverMitThreads(unittest.TestCase):
+    """Eine offene, nie benutzte Verbindung darf andere nicht aufhalten.
+
+    Anlass: Der Entwicklungsserver bediente Verbindungen nacheinander. Chrome
+    öffnet Verbindungen auf Vorrat, und seit der Service Worker die
+    Texterkennung beim Installieren mitholt, auch mehrere zugleich. Eine davon
+    hielt die Seite bis zur Frist von 30 Sekunden an.
+    """
+
+    def test_haengende_verbindung_haelt_andere_nicht_auf(self):
+        import socket
+        import threading
+        import time
+        import urllib.request
+
+        from postbuch.api import Application
+        from postbuch.server import baue_server
+        from postbuch.storage import Store
+
+        store = Store(":memory:")
+        server = baue_server("127.0.0.1", 0, Application(store, development_user="t"))
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with socket.create_connection(("127.0.0.1", port)):
+                time.sleep(0.2)  # angenommen, aber kein Byte gesendet
+                beginn = time.monotonic()
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/v1/health", timeout=5) as antwort:
+                    self.assertEqual(antwort.status, 200)
+                self.assertLess(time.monotonic() - beginn, 2)
+        finally:
+            server.shutdown()
+            server.server_close()
+            store.close()

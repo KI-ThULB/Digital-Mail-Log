@@ -34,6 +34,8 @@ angezeigte Adresse im Telefonbrowser öffnen; beide Geräte im selben Netz.
 * Posteingang und Postausgang, mit getrennten Angaben zu Absender und Empfänger.
 * **Adresse fotografieren**, Text lokal erkennen, Felder als Vorschlag befüllen.
   Erkanntes wird geprüft und bestätigt, nie ungefragt übernommen.
+* **Spracheingabe auf dem Gerät**, für die ganze Sendung mit genanntem Absender
+  und Empfänger oder je Seite. Nur wo der Browser ohne Server erkennt (E20).
 * Beschreibung, Sendungsart und Datum; „Inhalt unbekannt“ ist zulässig.
 * **Porto und PSP-Element ausschließlich beim Ausgang.** Porto in ganzzahligen
   Cent; leer bedeutet unbekannt, 0,00 € bedeutet portofrei – beides bleibt
@@ -97,7 +99,7 @@ Ein lauffähiger Pilotkern, noch kein eingeführtes Verfahren.
 
 **Offen:** Anmeldung der Einrichtung (vorbereitet, aber einzurichten), Praxistest
 auf echten Geräten mit echter Post, Aufbewahrungsfrist und Löschkonzept,
-Spracheingabe (bewusst zurückgestellt, siehe E05).
+Spracheingabe auf dem iPhone (Safari erkennt nicht auf dem Gerät, siehe E20).
 
 **Nicht durch Tests belegbar:** Erkennungsgüte an echter Post, Dauer auf den
 tatsächlichen Geräten, Akku und Erwärmung, das Verhalten von iOS bei aus dem

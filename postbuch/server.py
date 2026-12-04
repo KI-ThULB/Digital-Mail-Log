@@ -61,9 +61,10 @@ STATIC_SECURITY_HEADERS = (
     ("X-Frame-Options", "DENY"),
     ("Referrer-Policy", "no-referrer"),
     ("Cross-Origin-Opener-Policy", "same-origin"),
-    # Kamera ja, Mikrofon und Standort nein: Diktat ist zurückgestellt (E05), und
-    # Anschriften werden nicht über den Standort ermittelt (E14).
-    ("Permissions-Policy", "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"),
+    # Kamera und Mikrofon nur für die eigene Seite, nie für Eingebettetes. Das
+    # Mikrofon dient allein der Spracheingabe auf dem Gerät (E20). Standort
+    # nein: Anschriften werden nicht über den Standort ermittelt (E14).
+    ("Permissions-Policy", "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()"),
 )
 
 

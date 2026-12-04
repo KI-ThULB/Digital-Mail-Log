@@ -20,7 +20,7 @@ Löschkonzept.
 | F01 | Eingang/Ausgang, getrennte Beteiligte, automatische Erfassungszeit | umgesetzt |
 | F02 | Fachliches Datum getrennt; unbekannte Beteiligte und Inhalte zulässig | umgesetzt |
 | F03 | Sendungsart und Beschreibung getrennt, Tastatureingabe | umgesetzt |
-| F03b | Spracheingabe | zurückgestellt, E05 |
+| F03b | Spracheingabe | umgesetzt, nur auf dem Gerät, E20 |
 | F04 | Kamera-Erkennung für Adressen, Prüfen und Bestätigen, Belegfotos | umgesetzt |
 | F05 | Chronologische Liste, kombinierbare Filter, Volltextsuche | umgesetzt |
 | F06 | Versionierte Korrekturen und Stornierung, keine unprotokollierte Löschung | umgesetzt |

@@ -75,6 +75,18 @@ eine App auf dem Bildschirm. Andere Browser bieten das auf dem iPhone nicht an.
    Bei **Paketetiketten** am besten den ganzen Etikettentext kopieren: die
    Postleitzahl des Empfängers steht dort oft groß und abgesetzt. Die App
    sortiert Empfänger, Absender und Paketdienst selbst auseinander.
+
+   **Einsprechen.** Am Mac in Chrome gibt es **„🎤 Sendung einsprechen“**.
+   Beim ersten Mal steht dort **„🎤 Spracheingabe einrichten“**: ein Tipp lädt
+   die deutsche Spracherkennung auf das Gerät. Dann tippen, sprechen und
+   wieder tippen. Sagen Sie die Felder dazu, etwa: *„Eingang. Absender
+   Musterverlag, Beispielweg 3, 99423 Weimar. Empfänger Erwerbung. Art Paket.
+   Inhalt Zeitschriften.“* Erkannt werden Eingang, Ausgang, Absender,
+   Empfänger, Art, Inhalt und beim Ausgang Porto und PSP-Element. Bei Absender
+   und Empfänger gibt es zusätzlich **„🎤 Sprechen“** nur für diese Seite.
+   Erkannt wird auf dem Gerät, es wird kein Ton übertragen oder gespeichert.
+   Seltene Namen und Hausnummern bitte prüfen. Vertrauliches nicht laut
+   aussprechen, dafür gilt dasselbe wie beim Fotografieren.
 4. **Eigene Stelle antippen.** Über den Feldern der eigenen Seite stehen die
    gemerkten Stellen des Hauses. Ein Tipp füllt Name, Organisation, Anschrift und
    — beim Ausgang — das PSP-Element.
@@ -164,6 +176,8 @@ schief angesehen; das Verfahren ist genau dafür gebaut.
 | „Keine lokale Texterkennung“ | Von Hand erfassen, weitermachen. Bitte melden. |
 | „nichts Sicheres gelesen“ | Bereich enger um die Anschrift markieren und erneut erkennen. Hilft das nicht: von Hand erfassen. |
 | Unter der Anschrift: „Die Straße … wirkt verlesen“ oder „Weder Name noch Organisation erkannt“ | Die Erkennung hat nur Bruchstücke gelesen, oft bei unscharfem Bild oder Schreibmaschinenschrift. Nur den Adressblock markieren und neu erkennen, sonst von Hand berichtigen. |
+| „🎤“-Knöpfe fehlen | Der Browser erkennt Sprache nicht auf dem Gerät, etwa Safari auf dem iPhone. Dann bitte tippen oder fotografieren. |
+| „Nicht zugeordnet: …“ nach dem Einsprechen | Vor diesem Teil fehlte das Feld. Noch einmal mit „Absender“, „Empfänger“, „Art“ oder „Inhalt“ davor sprechen oder tippen. |
 | Kamera geht nicht auf | App schließen und neu öffnen. Hilft das nicht: melden, von Hand erfassen. |
 | „Eintrag wurde zwischenzeitlich geändert“ | Jemand anderes hat denselben Eintrag bearbeitet. Zurück, neu laden, Änderung noch einmal machen. |
 | „Die Anmeldung ist abgelaufen“ | Seite neu laden und anmelden. Die erfassten Sendungen liegen weiter auf dem Gerät und gehen danach hinaus. |

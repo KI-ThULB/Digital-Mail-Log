@@ -202,7 +202,9 @@ Sendung ohne Begründung stornieren, beim Anlegen sogar sofort. **Behoben.**
 
 Es fehlten Content-Security-Policy, Schutz vor Einbettung, Referrer-Policy und
 Permissions-Policy. Ohne Schutz vor Einbettung ließen sich „Stornieren“ und
-„Speichern“ unter einer Attrappe auslösen. **Behoben** im Entwicklungsserver,
+„Speichern“ unter einer Attrappe auslösen. Seit der Spracheingabe (E20)
+erlaubt die Permissions-Policy das Mikrofon der eigenen Seite, eingebettete
+Seiten bekommen es nicht. **Behoben** im Entwicklungsserver,
 in der Schnittstelle und als zweiter Riegel im `<meta>` der Seite. Für den
 Betrieb steht die Einrichtung in `docs/BETRIEB.md`, Punkt 2.
 

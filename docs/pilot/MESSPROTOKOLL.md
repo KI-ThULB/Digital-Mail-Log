@@ -38,6 +38,8 @@ Jede Sendung wird auf **einem** von zwei Wegen erfasst:
   `docs/ENTSCHEIDUNGEN.md`). Ob diese Rechnung aufgeht, soll der Test zeigen —
   bitte notieren Sie auffällige Fälle, in denen das Markieren gehakt hat.
 - **T** — nur tippen: Felder von Hand ausfüllen.
+- **S** — einsprechen: „🎤 Sendung einsprechen“ mit genanntem Absender und
+  Empfänger, danach prüfen und ergänzen. Nur am Mac in Chrome (E20).
 
 Wird am Arbeitsplatzrechner mit angeschlossener Kamera aufgenommen statt mit dem
 Telefon, bleibt es der Weg `E`; bitte in der Bemerkungsspalte „Kamera“ notieren.
@@ -48,6 +50,7 @@ eine offene Frage (E12) — sie lässt sich nur so beantworten.
 fünfzig auf dem anderen: Übung und Ermüdung würden sonst als Unterschied
 zwischen den Wegen erscheinen. Bei zwei erfassenden Personen tauschen beide nach
 der Hälfte den Weg, damit persönliche Tippgeschwindigkeit sich herausmittelt.
+Mit dem Weg `S` reihum: `E`, `T`, `S`, `E`, `T`, `S` und so fort.
 
 Gemessen wird vom Griff zur Sendung bis zum Druck auf „Speichern“.
 
@@ -59,10 +62,10 @@ Je Sendung eine Zeile:
 |---|---|
 | Nr. | fortlaufend |
 | Form | `F` Fensterumschlag · `B` Briefumschlag bedruckt · `P` Paketetikett · `H` handschriftlich · `A` Ausland |
-| Weg | `E` mit Erkennung · `T` nur tippen |
+| Weg | `E` mit Erkennung · `T` nur tippen · `S` einsprechen |
 | Zeit | Sekunden vom Griff bis „Speichern“ |
 | Erk. | die Sekundenzahl, die die App nach der Erkennung anzeigt (nur bei `E`) |
-| Korr. | Korrekturbedarf, siehe Schlüssel unten (nur bei `E`) |
+| Korr. | Korrekturbedarf, siehe Schlüssel unten (bei `E` und `S`) |
 | Bemerkung | nur wenn etwas auffiel |
 
 **Schlüssel für den Korrekturbedarf**
@@ -116,6 +119,12 @@ Erkennungsbestandteile.
 wird. Genau diesen Fall — gute Treffer, zu langsam — lösen ML Kit auf Android
 und Apple Vision auf iOS. Nur dann rechtfertigt der Aufwand einer nativen App
 sich; die Schnittstelle bliebe dieselbe, siehe `docs/ENTSCHEIDUNGEN.md`, E01.
+
+**Die Spracheingabe bleibt**, wenn die mittlere Zeit auf Weg `S` mindestens
+20 % unter der auf Weg `T` liegt und mindestens 80 % der Sendungen auf Weg `S`
+den Korrekturbedarf `0` oder `1` haben. Sonst wird sie verworfen (E20). Sie
+hängt nicht an der Schrift auf der Sendung und gilt deshalb auch für
+Handschrift.
 
 **Handschrift wird getrennt ausgewertet** und geht in keine der drei Bedingungen
 ein. Tesseract ist auf Druck trainiert; an Handschrift wird es scheitern, und

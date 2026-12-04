@@ -104,6 +104,11 @@ class WebAppChaos(unittest.TestCase):
 
     def setUp(self):
         self.context = self.browser.new_context(locale="de-DE")
+        # Das Chromium der Tests stürzt bei der Prüfung der Spracherkennung auf
+        # dem Gerät ab, siehe ``absturzWaechter`` in web/js/sprache.js.
+        self.context.add_init_script(
+            "window.SpeechRecognition = undefined; window.webkitSpeechRecognition = undefined;"
+        )
         self.page = self.context.new_page()
         self.fehler = []
         self.page.on("pageerror", lambda exc: self.fehler.append(str(exc)))

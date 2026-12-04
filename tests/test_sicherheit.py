@@ -449,7 +449,9 @@ class S10Entwicklungsserver(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(kopf["Content-Security-Policy"], CONTENT_SECURITY_POLICY)
         self.assertEqual(kopf["X-Frame-Options"], "DENY")
-        self.assertIn("microphone=()", kopf["Permissions-Policy"])
+        # Mikrofon nur für die eigene Seite, für die Spracheingabe auf dem Gerät (E20).
+        self.assertIn("microphone=(self)", kopf["Permissions-Policy"])
+        self.assertIn("geolocation=()", kopf["Permissions-Policy"])
 
     def test_abgebrochene_verbindungen_halten_den_server_nicht_an(self):
         self.assertTrue(_Handler.timeout and _Handler.timeout <= 60)

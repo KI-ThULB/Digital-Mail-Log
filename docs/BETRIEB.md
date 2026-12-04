@@ -58,7 +58,7 @@ Alias /postbuch /srv/postbuch/web
     Header always set X-Frame-Options "DENY"
     Header always set Referrer-Policy "no-referrer"
     Header always set Cross-Origin-Opener-Policy "same-origin"
-    Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
+    Header always set Permissions-Policy "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()"
 </Directory>
 ```
 

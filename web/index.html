@@ -122,6 +122,16 @@
               <button type="button" id="kamera-oeffnen" class="capture__kamera" hidden>
                 📹 Angeschlossene Kamera
               </button>
+              <!-- Spracheingabe nur auf dem Gerät (E20). Ohne sie bleiben beide Knöpfe verborgen. -->
+              <button type="button" id="sprechen" class="capture__kamera" hidden
+                title="Zum Beispiel: Eingang. Absender Musterverlag, Weimar. Empfänger Erwerbung. Art Paket. Inhalt Zeitschriften.">
+                🎤 Sendung einsprechen
+              </button>
+              <button type="button" id="sprache-einrichten" class="capture__kamera" hidden
+                title="Lädt die deutsche Spracherkennung einmalig auf dieses Gerät">
+                🎤 Spracheingabe einrichten
+              </button>
+              <p id="sprache-stand" class="hint capture__stand" role="status" aria-live="polite" hidden></p>
               <p id="ocr-status" class="hint" role="status" aria-live="polite">
                 Texterkennung wird geprüft …
               </p>
@@ -205,6 +215,10 @@
                   title="Text aus der Zwischenablage, etwa aus der Texterkennung der Fotos-App">
                   📋 Text einfügen
                 </button>
+                <button type="button" class="ghost klein" id="sprechen-absender" hidden
+                  title="Name oder Anschrift dieser Seite einsprechen">
+                  🎤 Sprechen
+                </button>
                 <button type="button" class="ghost klein" id="merken-absender" hidden>
                   ★ als interne Stelle merken
                 </button>
@@ -247,6 +261,10 @@
                 <button type="button" class="ghost klein" id="einfuegen-empfaenger"
                   title="Text aus der Zwischenablage, etwa aus der Texterkennung der Fotos-App">
                   📋 Text einfügen
+                </button>
+                <button type="button" class="ghost klein" id="sprechen-empfaenger" hidden
+                  title="Name oder Anschrift dieser Seite einsprechen">
+                  🎤 Sprechen
                 </button>
                 <button type="button" class="ghost klein" id="merken-empfaenger" hidden>
                   ★ als interne Stelle merken

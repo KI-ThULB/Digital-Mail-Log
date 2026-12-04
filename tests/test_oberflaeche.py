@@ -56,6 +56,12 @@ class _ThreadedServer(ThreadingMixIn, WSGIServer):
     daemon_threads = True
 
 
+# Das Chromium der Tests stürzt bei der Prüfung der Spracherkennung auf dem
+# Gerät ab (siehe ``absturzWaechter`` in web/js/sprache.js). Ohne Attrappe gibt
+# es in den Browsertests deshalb keine Spracherkennung.
+OHNE_SPRACHERKENNUNG = "window.SpeechRecognition = undefined; window.webkitSpeechRecognition = undefined;"
+
+
 def _free_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
@@ -263,6 +269,7 @@ class BrowserFlow(unittest.TestCase):
             viewport={"width": 414, "height": 896}, locale="de-DE", permissions=["camera"]
         )
         self.page = self.context.new_page()
+        self.page.add_init_script(OHNE_SPRACHERKENNUNG)
         self.errors = []
         self.page.on("pageerror", lambda exc: self.errors.append(str(exc)))
         self.page.on(
@@ -919,6 +926,7 @@ class BrowserFlow(unittest.TestCase):
             permissions=["clipboard-read", "clipboard-write"],
         )
         try:
+            kontext.add_init_script(OHNE_SPRACHERKENNUNG)
             page = kontext.new_page()
             fehler = []
             page.on("pageerror", lambda exc: fehler.append(str(exc)))
@@ -1027,6 +1035,129 @@ class BrowserFlow(unittest.TestCase):
         # Von Hand berichtigt, verschwinden beide Hinweise.
         page.fill("#empfaenger-adresse", "Erika Musterfrau\nAhornweg 14\n07749 Jena")
         page.wait_for_selector("#empfaenger-pruefung", state="hidden")
+        self.assertEqual(self.errors, [])
+
+    # Attrappe der Spracherkennung des Browsers. Sie hält fest, was die App
+    # verlangt: Deutsch und ``processLocally``. Ob die echte Erkennung richtig
+    # hört, zeigt nur das Gerät.
+    SPRACHATTRAPPE = """
+    (() => {
+      window.__sprache = {};
+      class Attrappe {
+        static async available(o) { window.__sprache.abfrage = o; return window.__spracheStatus || 'available'; }
+        static async install(o) { window.__sprache.installiert = o; window.__spracheStatus = 'available'; return true; }
+        start() {
+          window.__sprache.gestartet = { lang: this.lang, lokal: this.processLocally };
+          setTimeout(() => {
+            const ergebnis = Object.assign([{ transcript: window.__spracheText || '' }], { isFinal: true });
+            if (this.onresult) this.onresult({ resultIndex: 0, results: [ergebnis] });
+          }, 20);
+        }
+        stop() { setTimeout(() => this.onend && this.onend(), 10); }
+      }
+      Attrappe.prototype.processLocally = false;
+      window.SpeechRecognition = Attrappe;
+      window.webkitSpeechRecognition = undefined;
+    })();
+    """
+
+    def _mit_sprache(self, status="available"):
+        self.page.add_init_script(f"window.__spracheStatus = {status!r};")
+        self.page.add_init_script(self.SPRACHATTRAPPE)
+        page = self.page
+        page.goto(self.base)
+        page.wait_for_selector("#kennung:not(:empty)")
+        page.click("#neu")
+        return page
+
+    def _einsprechen(self, page, knopf, text):
+        page.evaluate("(t) => { window.__spracheText = t; }", text)
+        page.click(knopf)
+        page.wait_for_selector(f"{knopf}.is-hoerend")
+        page.wait_for_function("() => window.__sprache.gestartet")
+        page.click(knopf)
+        page.wait_for_selector(f"{knopf}:not(.is-hoerend)")
+
+    def test_sendung_einsprechen_mit_genannten_seiten(self):
+        """E20: Eine Sendung in einem Zug eingesprochen, mit ausdrücklich
+        genanntem Absender und Empfänger. Nur auf dem Gerät. Erfundene Angaben."""
+        page = self._mit_sprache()
+        page.wait_for_selector("#sprechen:not([hidden])")
+        self._einsprechen(
+            page,
+            "#sprechen",
+            "Eingang. Absender Musterverlag GmbH, Beispielweg 3, 99423 Weimar. "
+            "Empfänger Erwerbung. Art Paket. Inhalt Zeitschriften.",
+        )
+        page.wait_for_selector("#sprache-stand:not([hidden])")
+        self.assertEqual(page.input_value("#absender-org"), "Musterverlag GmbH")
+        self.assertEqual(
+            page.input_value("#absender-adresse"), "Musterverlag GmbH\nBeispielweg 3\n99423 Weimar"
+        )
+        self.assertEqual(page.input_value("#empfaenger-name"), "Erwerbung")
+        self.assertEqual(page.input_value("#art"), "Paket")
+        self.assertEqual(page.input_value("#beschreibung"), "Zeitschriften")
+        self.assertIn("Übernommen", page.text_content("#sprache-stand"))
+        # Verlangt wurde Deutsch, und zwar ausschließlich auf dem Gerät.
+        verlangt = page.evaluate("() => window.__sprache")
+        self.assertEqual(verlangt["abfrage"], {"langs": ["de-DE"], "processLocally": True})
+        self.assertEqual(verlangt["gestartet"], {"lang": "de-DE", "lokal": True})
+        self.assertEqual(self.errors, [])
+
+    def test_seite_einsprechen_fuellt_nur_leere_felder(self):
+        """Für eine Seite eingesprochen: ein gefülltes Feld wird nicht
+        überschrieben, das Gehörte wird zur Übernahme angeboten."""
+        page = self._mit_sprache()
+        page.wait_for_selector("#sprechen-empfaenger:not([hidden])")
+        page.fill("#empfaenger-name", "Erika Musterfrau")
+        self._einsprechen(page, "#sprechen-empfaenger", "Erwerbung")
+        page.wait_for_selector("#empfaenger-uebernahme:not([hidden])")
+        self.assertEqual(page.input_value("#empfaenger-name"), "Erika Musterfrau")
+        self.assertIn("Gehört: „Erwerbung“", page.text_content("#empfaenger-einfuegen-stand"))
+        self.assertEqual(self.errors, [])
+
+    def test_spracheingabe_wird_einmal_eingerichtet(self):
+        """Ist das deutsche Sprachpaket noch nicht auf dem Gerät, gibt es einen
+        Knopf zum Einrichten statt der Sprechknöpfe."""
+        page = self._mit_sprache("downloadable")
+        page.wait_for_selector("#sprache-einrichten:not([hidden])")
+        self.assertTrue(page.is_hidden("#sprechen"))
+        page.click("#sprache-einrichten")
+        page.wait_for_selector("#sprechen:not([hidden])")
+        self.assertTrue(page.is_hidden("#sprache-einrichten"))
+        installiert = page.evaluate("() => window.__sprache.installiert")
+        self.assertEqual(installiert, {"langs": ["de-DE"], "processLocally": True})
+        self.assertIn("kein Ton übertragen", page.text_content("#sprache-stand"))
+        self.assertEqual(self.errors, [])
+
+    def test_nach_absturz_beim_pruefen_keine_spracheingabe(self):
+        """Stand vom vorigen Start noch „Prüfung läuft“ da, ist der Browser dabei
+        abgestürzt. Dann wird nicht erneut geprüft, die App bleibt benutzbar."""
+        self.page.add_init_script(
+            "localStorage.setItem('postbuch.sprachpruefung', 'laeuft:' + navigator.userAgent);"
+        )
+        page = self._mit_sprache()
+        page.wait_for_timeout(300)
+        self.assertTrue(page.is_hidden("#sprechen"))
+        self.assertIsNone(page.evaluate("() => window.__sprache.abfrage || null"))
+        self.assertTrue(
+            page.evaluate("() => localStorage.getItem('postbuch.sprachpruefung').startsWith('abgestuerzt:')")
+        )
+        self.assertEqual(self.errors, [])
+
+    def test_ohne_erkennung_auf_dem_geraet_keine_spracheingabe(self):
+        """Kennt der Browser keine Erkennung auf dem Gerät, schickte er den Ton
+        an seinen Hersteller. Dann gibt es keine Spracheingabe (E20)."""
+        self.page.add_init_script(
+            "window.SpeechRecognition = class { start() {} }; window.webkitSpeechRecognition = undefined;"
+        )
+        page = self.page
+        page.goto(self.base)
+        page.wait_for_selector("#kennung:not(:empty)")
+        page.click("#neu")
+        page.wait_for_timeout(300)
+        for knopf in ("#sprechen", "#sprechen-absender", "#sprechen-empfaenger", "#sprache-einrichten"):
+            self.assertTrue(page.is_hidden(knopf), knopf)
         self.assertEqual(self.errors, [])
 
     def test_text_einfuegen_ohne_zugriff_auf_die_zwischenablage(self):

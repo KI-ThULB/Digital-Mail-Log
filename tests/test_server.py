@@ -174,3 +174,21 @@ class EntwicklungsserverMitThreads(unittest.TestCase):
             server.shutdown()
             server.server_close()
             store.close()
+
+
+class Zwischenspeicher(unittest.TestCase):
+    """Jedes Skript der Web-App steht in der Liste des Service Workers.
+
+    Anlass: Mit der Spracheingabe kam ``js/sprache.js`` hinzu, und ``app.js``
+    lädt es. Fehlt eine solche Datei im Zwischenspeicher, startet die App ohne
+    Netz nicht mehr, und das fiele erst offline auf.
+    """
+
+    def test_alle_skripte_werden_vorgehalten(self):
+        from pathlib import Path
+
+        web = Path(__file__).resolve().parent.parent / "web"
+        liste = (web / "sw.js").read_text(encoding="utf-8")
+        for skript in sorted((web / "js").glob("*.js")):
+            with self.subTest(skript=skript.name):
+                self.assertIn(f"'js/{skript.name}'", liste)

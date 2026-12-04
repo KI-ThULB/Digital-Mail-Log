@@ -27,6 +27,13 @@ import {
 import { ladeTabelle, pruefeAnschrift } from './plz.js';
 import { parsePostage, displayPostage } from './porto.js';
 import { pruefeSendungsdatum } from './datum.js';
+import {
+  sprachStatus,
+  spracheEinrichten,
+  hoere,
+  zerlegeDiktat,
+  seiteAusDiktat,
+} from './sprache.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, attrs = {}, children = []) => {
@@ -276,6 +283,9 @@ function fillForm(form) {
   $('formular-fehler').hidden = true;
   $('ocr-ergebnis').hidden = true;
   $('richtung-warnung').hidden = true;
+  // Was zur vorigen Sendung gehört wurde, gehört nicht zur nächsten.
+  spracheBeenden();
+  $('sprache-stand').hidden = true;
   for (const seite of ['absender', 'empfaenger']) {
     $(`${seite}-vorschlaege`).replaceChildren();
     zeigeUebernahme(seite, []);
@@ -1384,6 +1394,177 @@ async function einfuegen(seite) {
   $(`${seite}-einfuegen-feld`).focus();
 }
 
+/* ------------------------------------------------------------------ *
+ * Spracheingabe (E20)
+ *
+ * Nur mit Spracherkennung auf dem Gerät. Bietet der Browser sie nicht an,
+ * bleiben die Knöpfe verborgen. Ist das deutsche Sprachpaket noch nicht
+ * geladen, gibt es einen Knopf zum Einrichten. Der Ton verlässt das Gerät
+ * nicht und wird nicht gespeichert.
+ *
+ * Das Gesprochene geht denselben Weg wie erkannter oder eingefügter Text:
+ * Nur leere Felder werden gefüllt, Abweichungen werden angeboten.
+ * ------------------------------------------------------------------ */
+
+const sprache = { laufend: null };
+const SPRECHKNOEPFE = ['sprechen', 'sprechen-absender', 'sprechen-empfaenger'];
+
+function spracheMeldung(text) {
+  $('sprache-stand').textContent = text;
+  $('sprache-stand').hidden = !text;
+}
+
+async function spracheBereitstellen() {
+  const status = await sprachStatus();
+  for (const id of SPRECHKNOEPFE) $(id).hidden = status !== 'available';
+  const einrichten = $('sprache-einrichten');
+  einrichten.hidden = status !== 'downloadable' && status !== 'downloading';
+  einrichten.disabled = status === 'downloading';
+  einrichten.textContent =
+    status === 'downloading' ? '🎤 Spracheingabe wird eingerichtet …' : '🎤 Spracheingabe einrichten';
+  // Lädt das Sprachpaket schon, wird nachgesehen, bis es da ist.
+  if (status === 'downloading') setTimeout(spracheBereitstellen, 5000);
+}
+
+async function spracheEinrichtenKlick() {
+  const knopf = $('sprache-einrichten');
+  knopf.disabled = true;
+  knopf.textContent = '🎤 Spracheingabe wird eingerichtet …';
+  const geklappt = await spracheEinrichten();
+  spracheMeldung(
+    geklappt
+      ? 'Spracheingabe eingerichtet. Sie läuft auf diesem Gerät, es wird kein Ton übertragen.'
+      : 'Die Spracheingabe ließ sich nicht einrichten. Bitte später erneut versuchen.',
+  );
+  await spracheBereitstellen();
+}
+
+function spracheBeenden() {
+  sprache.laufend?.beenden();
+}
+
+/** Startet die Erkennung, oder beendet sie, wenn sie schon läuft. */
+function sprechen(ziel) {
+  if (sprache.laufend) {
+    sprache.laufend.beenden();
+    return;
+  }
+  const knopf = $(ziel === 'sendung' ? 'sprechen' : `sprechen-${ziel}`);
+  const zeige = ziel === 'sendung' ? spracheMeldung : (text) => einfuegenStand(ziel, text);
+  let lauf;
+  try {
+    lauf = hoere((gehoert) => zeige(`Höre zu … „${gehoert}“`));
+  } catch (error) {
+    zeige(error.message);
+    return;
+  }
+  sprache.laufend = lauf;
+  const beschriftung = knopf.textContent;
+  knopf.classList.add('is-hoerend');
+  knopf.setAttribute('aria-pressed', 'true');
+  knopf.textContent = '⏹ Fertig';
+  zeige('Höre zu … Zum Beenden noch einmal tippen.');
+  lauf.ergebnis
+    .then((text) => {
+      if (!text) zeige('Es war nichts zu hören.');
+      else if (ziel === 'sendung') verarbeiteDiktat(text);
+      else verarbeiteDiktatSeite(ziel, text);
+    })
+    .catch((error) => zeige(error.message))
+    .finally(() => {
+      sprache.laufend = null;
+      knopf.classList.remove('is-hoerend');
+      knopf.removeAttribute('aria-pressed');
+      knopf.textContent = beschriftung;
+    });
+}
+
+/** Verteilt eine eingesprochene Sendung auf das Formular. */
+function verarbeiteDiktat(text) {
+  const d = zerlegeDiktat(text, state.session?.shipment_types || []);
+  const uebernommen = [];
+  const hinweise = [];
+
+  if (d.richtung && d.richtung !== state.form.direction) {
+    applyDirection(d.richtung);
+    uebernommen.push(d.richtung === 'incoming' ? 'Eingang' : 'Ausgang');
+  }
+  for (const seite of ['absender', 'empfaenger']) {
+    if (!d[seite]) continue;
+    const wirkung = fuelleSeite(seite, seiteAusDiktat(d[seite]));
+    if (wirkung.uebernommen) uebernommen.push(ZIELWORT[seite]);
+    else if (wirkung.offen) {
+      hinweise.push(`${ZIELWORT[seite]}: Die Felder sind schon gefüllt, die Übernahme wird dort angeboten.`);
+    }
+  }
+
+  const einfach = [
+    ['art', d.art, 'Art'],
+    ['beschreibung', d.beschreibung, 'Inhalt'],
+  ];
+  // Kostenfelder gibt es nur beim Ausgang (F10). Beim Eingang wird nichts
+  // eingetragen, aber gesagt, warum.
+  if (state.form.direction === 'outgoing') {
+    einfach.push(['porto', d.porto, 'Porto'], ['psp', d.psp, 'PSP-Element']);
+    if (d.portoRoh && !d.porto) hinweise.push(`Porto „${d.portoRoh}“ nicht verstanden, bitte eintippen.`);
+  } else if (d.portoRoh || d.psp) {
+    hinweise.push('Porto und PSP-Element gibt es nur beim Ausgang.');
+  }
+  for (const [id, wert, name] of einfach) {
+    if (!wert) continue;
+    const feld = $(id);
+    if (!feld.value.trim()) {
+      feld.value = wert;
+      uebernommen.push(name);
+    } else if (feld.value.trim() !== wert) {
+      hinweise.push(`${name}: Dort steht schon „${feld.value.trim()}“, „${wert}“ wurde nicht übernommen.`);
+    }
+  }
+
+  if (d.unzugeordnet) {
+    hinweise.push(
+      `Nicht zugeordnet: „${d.unzugeordnet}“. Bitte „Absender“, „Empfänger“, „Art“ oder „Inhalt“ davor sagen.`,
+    );
+  }
+  if (d.doppelt.length) hinweise.push(`Doppelt genannt, es gilt die erste Nennung: ${d.doppelt.join(', ')}.`);
+  if (uebernommen.length) state.dirty = true;
+  spracheMeldung(
+    [
+      `Gehört: „${text}“.`,
+      uebernommen.length ? `Übernommen: ${uebernommen.join(', ')}.` : 'Nichts übernommen.',
+      ...hinweise,
+    ].join(' '),
+  );
+}
+
+/** Verteilt das für eine Seite Gesprochene auf Name, Organisation und Anschrift. */
+function verarbeiteDiktatSeite(seite, text) {
+  const wirkung = fuelleSeite(seite, seiteAusDiktat(text));
+  if (wirkung.uebernommen) state.dirty = true;
+  einfuegenStand(
+    seite,
+    `Gehört: „${text}“. ` +
+      (wirkung.uebernommen
+        ? 'Übernommen, bitte prüfen.'
+        : wirkung.offen
+          ? 'Die Felder sind schon gefüllt, die Übernahme wird unten angeboten.'
+          : 'Die Felder stimmen bereits.'),
+  );
+}
+
+function wireSprache() {
+  $('sprechen').addEventListener('click', () => sprechen('sendung'));
+  $('sprechen-absender').addEventListener('click', () => sprechen('absender'));
+  $('sprechen-empfaenger').addEventListener('click', () => sprechen('empfaenger'));
+  $('sprache-einrichten').addEventListener('click', spracheEinrichtenKlick);
+  // Wie bei der Kamera: wer die Ansicht verlässt, will nicht weiter gehört werden.
+  for (const knopf of document.querySelectorAll('[data-zurueck]')) {
+    knopf.addEventListener('click', spracheBeenden);
+  }
+  window.addEventListener('pagehide', spracheBeenden);
+  spracheBereitstellen();
+}
+
 function wireEinfuegen() {
   for (const seite of ['absender', 'empfaenger']) {
     $(`einfuegen-${seite}`).addEventListener('click', () => einfuegen(seite));
@@ -2010,6 +2191,7 @@ async function start() {
   wireZuschnitt();
   wireKamera();
   wireEinfuegen();
+  wireSprache();
   wireFassung();
   zeigeFassung();
   // Die Postleitzahltabelle ist eine Hilfe, keine Voraussetzung: fehlt sie,

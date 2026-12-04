@@ -183,7 +183,8 @@ Die Zuordnung liegt in einer JSON-Datei außerhalb des Repositorys
 
 ## Was bewusst fehlt
 
-* **Diktat.** Begründung in `docs/ENTSCHEIDUNGEN.md`, E05.
+* **Diktat über Server.** Gesprochen wird nur, wo der Browser auf dem Gerät
+  erkennt (`web/js/sprache.js`, E20). Sonst gibt es keine Spracheingabe.
 * **Verschlüsselung der lokalen Daten.** Der Browser gibt der Web-App keinen
   Zugriff auf den sicheren Gerätespeicher. Deshalb: Gerätesperre und
   Geräteverschlüsselung verpflichtend, und offen Erfasstes zügig übertragen.

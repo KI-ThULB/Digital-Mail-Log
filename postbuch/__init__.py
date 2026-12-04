@@ -15,4 +15,4 @@ Seite.
 # den Service Worker als ``sw.js?v=<Fassung>``. Eine neue Fassung erneuert so
 # die Zwischenspeicher, ohne dass sie an zweiter Stelle nachgetragen wird.
 # Bei jeder Änderung, die ausgeliefert wird, hochzählen.
-__version__ = "0.3.3"
+__version__ = "0.4.0"

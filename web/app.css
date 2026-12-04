@@ -606,6 +606,8 @@ button.chip.is-active {
 /* ---------- Angeschlossene Kamera ---------- */
 
 .capture__kamera { background: transparent; border: 1px solid var(--linie); padding: 0 16px; }
+.capture__kamera.is-hoerend, .klein.is-hoerend { background: var(--fehler-flaeche); color: var(--fehler); border-color: currentColor; }
+.capture__stand { flex-basis: 100%; margin: 0; }
 .kamera { margin-top: 12px; }
 .kamera .field { max-width: 320px; margin-top: 8px; }
 .kamera__buehne { margin-top: 8px; background: #000; line-height: 0; border-radius: 10px; overflow: hidden; }

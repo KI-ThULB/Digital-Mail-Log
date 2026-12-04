@@ -9,12 +9,12 @@ Stand 04.12.2026.
 | Fachkern (`tests/test_domain.py`) | 38 | bestanden |
 | Speicherung (`tests/test_storage.py`) | 21 | bestanden |
 | Schnittstelle (`tests/test_api.py`) | 25 | bestanden |
-| Entwicklungsserver und Web-App für gunicorn (`tests/test_server.py`) | 8 | bestanden |
+| Entwicklungsserver und Web-App für gunicorn (`tests/test_server.py`) | 9 | bestanden |
 | Sicherheit nach OWASP (`tests/test_sicherheit.py`) | 36 | bestanden |
 | Chaos: Server und Warteschlange im Browser (`tests/test_chaos.py`) | 3 | bestanden |
-| Adressparser, Postleitzahlprüfung, Portokorpus, Bildvorbereitung, Sendungsdatum (`tests/js/`) | 82 | bestanden |
-| Oberfläche im Browser (`tests/test_oberflaeche.py`) | 25 | bestanden |
-| **Summe** | **238** | **bestanden** |
+| Adressparser, Postleitzahlprüfung, Portokorpus, Bildvorbereitung, Sendungsdatum, Spracheingabe (`tests/js/`) | 92 | bestanden |
+| Oberfläche im Browser (`tests/test_oberflaeche.py`) | 30 | bestanden |
+| **Summe** | **254** | **bestanden** |
 | Chaos-Lauf (`werkzeuge/chaos.py`), siehe unten | 10 Runden | ohne Befund |
 
 Umgebung des Laufs: Linux, Python 3.13.18, Node 22.23.5, gunicorn 27.0.1,
@@ -24,7 +24,7 @@ Bauumgebung prüft zusätzlich Python 3.11 und Node 20. Der Umfang vom
 und Node 24.11.1 durch. Die neuen Prüfstrecken sind auf dem Mac noch nicht
 gelaufen. Nachtrag 03.12.2026: Der Umfang von 230 Prüfungen und ein
 Chaos-Lauf mit internem Server liefen auf macOS 27.2 mit Python 3.13.8,
-Node 24.11.1 und gunicorn 27.0.1 durch. Nachtrag 04.12.2026: 238 Prüfungen
+Node 24.11.1 und gunicorn 27.0.1 durch. Nachtrag 04.12.2026: 254 Prüfungen
 auf demselben Mac.
 
 ## Was dabei nachgewiesen wurde
@@ -527,3 +527,23 @@ gelten die Punkte in `docs/BETRIEB.md`, Abschnitt 8.
     die markierte Richtung jetzt nur noch, wenn sie Postleitzahl, Straße,
     Name oder Organisation ergibt. Nachgestellt in
     `tests/js/bildvorbereitung.test.mjs`. Fassung 0.3.3.
+34. **Spracheingabe auf dem Gerät (E20).** Neu, auf Wunsch aus dem
+    Testbetrieb. Eine Sendung wird mit genannten Feldern eingesprochen oder je
+    Seite. Geprüft in `tests/js/sprache.test.mjs` (Zuordnung nach
+    Schlüsselwörtern, Beträge, Sendungsarten, einzeln gesprochene Ziffern,
+    Name ohne Anschrift) und im Browser mit einer Attrappe der Erkennung, die
+    festhält, dass die App Deutsch und `processLocally` verlangt. Dabei fielen
+    zwei Dinge auf:
+    - Das Chromium der Browsertests (Fassung 141, ohne Bildschirm) stürzt ab,
+      sobald `available()` mit `processLocally` gerufen wird. Ein Browser mit
+      diesem Fehler machte die App bei jedem Start unbenutzbar. Die App
+      vermerkt deshalb vor der Prüfung, dass sie läuft. Steht der Vermerk beim
+      nächsten Start noch da, gibt es für diese Browserfassung keine
+      Spracheingabe. Im Chrome des Test-Mac lief die Prüfung ohne Absturz und
+      meldete „downloadable“.
+    - Ohne Eintrag im Service Worker hätte die neue Datei `js/sprache.js` den
+      Start ohne Netz verhindert. Ein Test prüft jetzt, dass jedes Skript der
+      Web-App dort steht.
+    Die Permissions-Policy erlaubt das Mikrofon jetzt der eigenen Seite.
+    Wie gut Chrome auf dem Gerät Deutsch hört, zeigt nur der Praxistest
+    (Weg „S“ im Messprotokoll). Fassung 0.4.0.

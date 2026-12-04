@@ -107,6 +107,10 @@ die Einrichtung eine zentrale Datenbank vorschreibt. Betroffen wäre nur
 
 ## E05 · Kein Diktat in der ersten Fassung (17.09.2026)
 
+> **Abgelöst durch E20 (04.12.2026).** Die Bedingung, an der E05 hing, ist
+> entfallen: Chrome erkennt Sprache inzwischen auf dem Gerät, und die App kann
+> das erzwingen.
+
 **Entscheidung.** Die Beschreibung wird getippt. Die Spracherkennung des
 Browsers wird **nicht** eingebunden.
 
@@ -505,3 +509,48 @@ gilt hier, weil kein anderes Gerät den Server erreicht.
 
 **Zurückzunehmen, wenn.** Ein Server mit Anmeldung nach `docs/BETRIEB.md`
 bereitsteht oder echte Postdaten erfasst werden sollen.
+
+---
+
+## E20 · Spracheingabe, ausschließlich auf dem Gerät (04.12.2026)
+
+**Entscheidung.** Eine Sendung lässt sich einsprechen, als Ganzes oder je
+Seite. Für die ganze Sendung werden die Felder ausdrücklich genannt:
+„Eingang. Absender Musterverlag, Beispielweg 3, 99423 Weimar. Empfänger
+Erwerbung. Art Paket. Inhalt Zeitschriften.“ Schlüsselwörter sind Eingang,
+Ausgang, Absender, Empfänger, Art, Inhalt, Porto und PSP-Element. Bei
+Absender und Empfänger gibt es zusätzlich je einen Knopf für diese Seite.
+Das Gehörte geht denselben Weg wie eingefügter Text: Nur leere Felder werden
+gefüllt, Abweichungen werden angeboten, die Postleitzahl wird geprüft.
+
+**Anlass.** Der Wunsch kam aus dem Testbetrieb. Der Weg über Foto und Markieren
+ist bei kleiner Schrift und mit der Kamera eines Mac unzuverlässig (Befunde 31
+und 33). Wiederkehrende Namen wie Stellen im Haus und Lieferanten sind schneller
+gesagt als fotografiert, markiert und geprüft.
+
+**Warum das mit E05 und E14 vereinbar ist.** Chrome bietet ab Fassung 139 eine
+Spracherkennung auf dem Gerät an (`processLocally`, dazu `available()` und
+`install()`). Die App verlangt sie ausdrücklich. Kennt der Browser sie nicht,
+erscheint kein Sprechknopf, ein Ausweichen auf die Server des Herstellers gibt
+es nicht. Einmalig geladen wird nur das deutsche Sprachpaket, der Ton verlässt
+das Gerät nicht und wird nicht gespeichert. Die Permissions-Policy erlaubt das
+Mikrofon nur der eigenen Seite.
+
+**Regeln statt Sprachmodell (E06 gilt weiter).** Zugeordnet wird allein nach
+den genannten Schlüsselwörtern. Was vor dem ersten Schlüsselwort steht, wird
+nicht geraten, sondern als „nicht zugeordnet“ gemeldet. Ein bloßer Name ohne
+Postleitzahl und Straße kommt ins Feld „Name“, die Kontaktvorschläge greifen
+wie beim Tippen.
+
+**Preis.**
+* Nur Chrome und Edge ab Fassung 139. Safari auf dem iPhone bietet keine
+  Erkennung auf dem Gerät an, dort gibt es keine Spracheingabe.
+* Seltene Namen, Hausnummern und PSP-Elemente werden leicht verhört. Die
+  Prüfhinweise aus Befund 31 und die Postleitzahlprüfung fangen einen Teil ab.
+* Gesprochene Namen hört der Raum mit. Für vertrauliche Post gilt dasselbe wie
+  beim Fotografieren.
+
+**Zurückzunehmen, wenn.** Der Praxistest zeigt, dass Sprechen nicht schneller
+ist als Tippen (Weg „S“ im Messprotokoll), oder Chrome die Erkennung auf dem
+Gerät wieder entfernt.
+

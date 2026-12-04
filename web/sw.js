@@ -37,6 +37,7 @@ const SHELL_FILES = [
   'js/plz.js',
   'js/porto.js',
   'js/datum.js',
+  'js/sprache.js',
   // Die Postleitzahltabelle gehört zur App: die Prüfung soll auch ohne Netz
   // arbeiten – eine Poststelle im Keller hat oft keines.
   'daten/plz-orte.txt',

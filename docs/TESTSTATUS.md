@@ -496,7 +496,9 @@ gelten die Punkte in `docs/BETRIEB.md`, Abschnitt 8.
     mitlaufenden Kopfleiste und bleibt beim Scrollen sichtbar. Nachgestellt
     in `tests/test_oberflaeche.py`: neue Fassung auf dem Server, nur das
     Ereignis „Fenster im Vordergrund“, dann Lage oben über die ganze Breite,
-    auch nach dem Scrollen. Fassung 0.3.2.
+    auch nach dem Scrollen. Fassung 0.3.2. Am 04.12.2026 in der Test-App
+    bestätigt: Bei der Aktualisierung auf 0.3.3 erschien der Balken, als das
+    App-Fenster nur angeklickt wurde.
 33. **Die Absenderzeile eines Briefs war mit der Mac-Kamera nicht lesbar.**
     Derselbe Brief wie in Befund 31, erneut mit der Frontkamera aufgenommen,
     Empfänger und Absenderzeile getrennt markiert. Der Empfänger kam richtig,

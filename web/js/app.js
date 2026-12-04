@@ -13,7 +13,7 @@
 
 import { store, requestPersistence } from './db.js';
 import { api, ApiError, flushQueue, refreshFromServer, uuid } from './api.js';
-import { recogniseText, engineStatus, ladeBild, dreheBild, DREHUNGEN } from './ocr.js';
+import { recogniseText, engineStatus, ladeBild, dreheBild, DREHUNGEN, ersetztLesung } from './ocr.js';
 import {
   parseAddress,
   parseLabel,
@@ -959,7 +959,7 @@ async function erkenneMitDrehung(blob, flaeche, anzeige = 0, start = 0) {
   for (const drehung of DREHUNGEN.filter((g) => g !== start)) {
     // eslint-disable-next-line no-await-in-loop
     const weiterer = await versuch(drehung);
-    if (weiterer && (!bester || weiterer.guete > bester.guete)) bester = weiterer;
+    if (ersetztLesung(bester, weiterer)) bester = weiterer;
     if (bester && taugt(bester.result, bester.parsed) && bester.drehung === drehung) break;
   }
   return bester;

@@ -50,6 +50,27 @@ export async function ladeBild(blob) {
 export const DREHUNGEN = [0, 90, 180, 270];
 
 /**
+ * Soll eine gedrehte Lesung die bisherige ersetzen?
+ *
+ * Nur, wenn sie besser bewertet ist **und** etwas ergibt: Postleitzahl,
+ * Straße, Name oder Organisation. Anlass war die kleine Absenderzeile eines
+ * Briefs. In der markierten Richtung kamen Bruchstücke heraus, gedreht nur
+ * Zeichen zu zweit und zu dritt, aber mit etwas höherer Zuversicht. Gezeigt
+ * wurde der Zeichensalat, und am Rohtext war nicht mehr zu sehen, was die
+ * Erkennung eigentlich gelesen hatte. Ohne Ertrag bleibt es deshalb bei der
+ * Richtung, in der markiert wurde.
+ *
+ * @param bisher    ``{guete, parsed}`` oder ``null``
+ * @param kandidat  ``{guete, parsed}`` oder ``null``
+ */
+export function ersetztLesung(bisher, kandidat) {
+  if (!kandidat) return false;
+  if (!bisher) return true;
+  const { postalCode, street, person, organisation } = kandidat.parsed || {};
+  return kandidat.guete > bisher.guete && Boolean(postalCode || street || person || organisation);
+}
+
+/**
  * Dreht ein Bild um ein Vielfaches von 90° und gibt eine Zeichenfläche zurück.
  *
  * Nötig, weil ein Umschlag quer auf dem Tisch liegt oder quer fotografiert wird.

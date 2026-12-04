@@ -12,9 +12,9 @@ Stand 04.12.2026.
 | Entwicklungsserver und Web-App für gunicorn (`tests/test_server.py`) | 8 | bestanden |
 | Sicherheit nach OWASP (`tests/test_sicherheit.py`) | 36 | bestanden |
 | Chaos: Server und Warteschlange im Browser (`tests/test_chaos.py`) | 3 | bestanden |
-| Adressparser, Postleitzahlprüfung, Portokorpus, Bildvorbereitung, Sendungsdatum (`tests/js/`) | 81 | bestanden |
+| Adressparser, Postleitzahlprüfung, Portokorpus, Bildvorbereitung, Sendungsdatum (`tests/js/`) | 82 | bestanden |
 | Oberfläche im Browser (`tests/test_oberflaeche.py`) | 25 | bestanden |
-| **Summe** | **237** | **bestanden** |
+| **Summe** | **238** | **bestanden** |
 | Chaos-Lauf (`werkzeuge/chaos.py`), siehe unten | 10 Runden | ohne Befund |
 
 Umgebung des Laufs: Linux, Python 3.13.18, Node 22.23.5, gunicorn 27.0.1,
@@ -24,7 +24,7 @@ Bauumgebung prüft zusätzlich Python 3.11 und Node 20. Der Umfang vom
 und Node 24.11.1 durch. Die neuen Prüfstrecken sind auf dem Mac noch nicht
 gelaufen. Nachtrag 03.12.2026: Der Umfang von 230 Prüfungen und ein
 Chaos-Lauf mit internem Server liefen auf macOS 27.2 mit Python 3.13.8,
-Node 24.11.1 und gunicorn 27.0.1 durch. Nachtrag 04.12.2026: 237 Prüfungen
+Node 24.11.1 und gunicorn 27.0.1 durch. Nachtrag 04.12.2026: 238 Prüfungen
 auf demselben Mac.
 
 ## Was dabei nachgewiesen wurde
@@ -497,3 +497,31 @@ gelten die Punkte in `docs/BETRIEB.md`, Abschnitt 8.
     in `tests/test_oberflaeche.py`: neue Fassung auf dem Server, nur das
     Ereignis „Fenster im Vordergrund“, dann Lage oben über die ganze Breite,
     auch nach dem Scrollen. Fassung 0.3.2.
+33. **Die Absenderzeile eines Briefs war mit der Mac-Kamera nicht lesbar.**
+    Derselbe Brief wie in Befund 31, erneut mit der Frontkamera aufgenommen,
+    Empfänger und Absenderzeile getrennt markiert. Der Empfänger kam richtig,
+    vom Absender nur Zeichen zu zweit und zu dritt, übernommen wurde nichts.
+    Nachgestellt mit einem iPhone-Foto desselben Briefs, verkleinert auf
+    1920, 1280 und 960 Pixel Breite: Die Zeile ist die kleinste Schrift auf
+    dem Umschlag, direkt darüber liegt der dunkle Schatten des Fensterrands.
+    Gelesen wurden je nach Größe Bruchstücke wie „Bezüge n Steigerstraße 24,
+    9IUSO“ mit 13 bis 40 % Zuversicht. Dabei fiel zweierlei an der
+    Aufbereitung auf: Die Linienentfernung hält den Schatten für eine Linie
+    und übermalt mit ihm die Köpfe der Buchstaben. Und die Schätzung der
+    Schrifthöhe zählt den Schatten mit (35 bis 49 statt rund 18 Pixel),
+    deshalb wird die kleine Zeile nicht vergrößert. Beides wurde versuchsweise
+    behoben, die Lesungen wurden dadurch aber nicht verlässlich besser, je
+    nach Größe mal besser, mal schlechter. Die Versuche wurden verworfen: Sie
+    wären auf ein Foto zugeschnitten und gefährdeten die Kastenlinien von
+    Befund 22. Eine dreifache Vergrößerung eines engen Ausschnitts ohne
+    Aufbereitung las mit 70 % Zuversicht „Abteilung Be —Steigerstraße 24,“,
+    Postleitzahl und Ort fehlten auch dort. Für diesen Fall hilft eine
+    bessere Kamera (iPhone als Kamera am Mac) oder Live Text, so steht es
+    jetzt in der Handreichung.
+
+    Behoben ist, dass der Rohtext in die Irre führte: Die gedrehten Lesungen
+    der Drehungssuche lieferten Zeichensalat mit etwas höherer Zuversicht als
+    die markierte Richtung und wurden gezeigt. Eine gedrehte Lesung ersetzt
+    die markierte Richtung jetzt nur noch, wenn sie Postleitzahl, Straße,
+    Name oder Organisation ergibt. Nachgestellt in
+    `tests/js/bildvorbereitung.test.mjs`. Fassung 0.3.3.

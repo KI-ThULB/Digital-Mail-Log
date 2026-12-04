@@ -10,7 +10,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { entferneLinien, schaetzeZeilenhoehe, schaetzeSchraeglage } from '../../web/js/ocr.js';
+import {
+  entferneLinien,
+  schaetzeZeilenhoehe,
+  schaetzeSchraeglage,
+  ersetztLesung,
+} from '../../web/js/ocr.js';
+import { parseSeite } from '../../web/js/adressen.js';
 
 const PAPIER = 230;
 const TINTE = 30;
@@ -101,4 +107,29 @@ test('Schräglage wird in Betrag und Richtung gefunden', () => {
   const gerade = flaeche(700, 220);
   zeile(gerade, 30, 70, 600, 14);
   assert.equal(schaetzeSchraeglage(gerade.pixels, gerade.breite, gerade.hoehe), 0);
+});
+
+// Befund 33: Die Absenderzeile eines Briefs, mit der Mac-Kamera aufgenommen.
+// Markiert gelesen kamen Bruchstücke, hochkant gelesen Zeichensalat mit etwas
+// höherer Zuversicht. Rohtexte im Aufbau der echten Lesungen, Angaben erfunden.
+test('Gedrehter Zeichensalat verdrängt die markierte Richtung nicht', () => {
+  const lesung = (text, zuversicht) => {
+    const parsed = parseSeite(text);
+    return { parsed, guete: zuversicht + (parsed.postalCode ? 1 : 0) + (parsed.street ? 0.5 : 0) };
+  };
+  const markiert = lesung('Tr. AB Tl Ung Beispie n Lindenstr aße', 0.21);
+  const gedreht = lesung('GA\nLT\n/ ER“\ni vt\n; DC\nGC\n7 S €\nZ (u\nAD\n| /od', 0.4);
+  assert.ok(gedreht.guete > markiert.guete);
+  assert.equal(ersetztLesung(markiert, gedreht), false);
+
+  // Ergibt die gedrehte Lesung eine Anschrift, gewinnt sie wie bisher:
+  // eine quer liegende Sendung.
+  const quer = lesung('Musterverein e.V.\nBeispielweg 3\n99423 Weimar', 0.7);
+  assert.equal(ersetztLesung(markiert, quer), true);
+  // Auch ein Absender, der nur aus dem Namen des Hauses besteht.
+  const nurName = lesung('Musterverein e.V.', 0.7);
+  assert.equal(ersetztLesung(markiert, nurName), true);
+  // Ohne bisherige Lesung zählt jede.
+  assert.equal(ersetztLesung(null, gedreht), true);
+  assert.equal(ersetztLesung(markiert, null), false);
 });

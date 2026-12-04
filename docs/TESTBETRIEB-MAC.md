@@ -50,7 +50,7 @@ Dann im Arbeitsordner:
 werkzeuge/testbetrieb/einrichten.sh
 ```
 
-Am Ende steht `Server läuft: {… "version": "0.3.2"}`. Die Fassung steht auch
+Am Ende steht `Server läuft: {… "version": "0.3.3"}`. Die Fassung steht auch
 unten in der App.
 
 **In Chrome installieren.** `http://127.0.0.1:8000/` öffnen. In der

@@ -33,6 +33,10 @@ eine App auf dem Bildschirm. Andere Browser bieten das auf dem iPhone nicht an.
    **„📹 Angeschlossene Kamera“**: Sendung hinlegen, **„Aufnehmen“**. Die Hände
    bleiben bei der Post. Erscheint der Knopf nicht, gibt es an diesem Gerät keine
    verwendbare Kamera; dann bitte fotografieren.
+   Die eingebaute Kamera eines Mac löst für die kleine Absenderzeile über dem
+   Fenster eines Briefs nicht genug auf. Besser das iPhone als Kamera wählen
+   (liegt es in der Nähe, steht es in der Kameraauswahl) oder die Zeile mit
+   dem iPhone kopieren und mit **„📋 Text einfügen“** übernehmen.
 3. **Bereiche markieren.** Oben die Seite wählen — **„Empfänger markieren“**
    oder **„Absender markieren“** —, dann mit dem Finger ein Rechteck über die
    Anschrift ziehen. Ein einfacher Tipp setzt einen Rahmen in Standardgröße; er

@@ -505,7 +505,9 @@ ohne echte Postdaten. Ein Server mit Anmeldung steht dafür noch nicht bereit.
 **Preis.** Keine Anmeldung und keine Verschlüsselung. Wer an diesem Mac
 angemeldet ist, schreibt als die eingetragene Kennung. Deshalb nur
 Testsendungen. Die feste Kennung widerspricht der Regel „nie im Betrieb“. Sie
-gilt hier, weil kein anderes Gerät den Server erreicht.
+gilt hier, weil kein anderes Gerät den Server erreicht. Seit E21 erreicht ihn
+zusätzlich das eigene Telefon, über ein privates Netz und nicht aus dem
+Internet.
 
 **Zurückzunehmen, wenn.** Ein Server mit Anmeldung nach `docs/BETRIEB.md`
 bereitsteht oder echte Postdaten erfasst werden sollen.
@@ -553,4 +555,41 @@ wie beim Tippen.
 **Zurückzunehmen, wenn.** Der Praxistest zeigt, dass Sprechen nicht schneller
 ist als Tippen (Weg „S“ im Messprotokoll), oder Chrome die Erkennung auf dem
 Gerät wieder entfernt.
+
+---
+
+## E21 · Test-App auf dem Telefon über Tailscale (04.12.2026)
+
+**Entscheidung.** Die Test-App aus E19 ist auf dem eigenen iPhone erreichbar,
+über ein privates Netz mit Tailscale. `tailscale serve` reicht sie innerhalb
+dieses Netzes unter einer HTTPS-Adresse mit gültigem Zertifikat weiter
+(`https://<mac>.<tailnet>.ts.net/`). Der Server lauscht weiter nur an
+`127.0.0.1`. Ein- und ausgeschaltet wird mit `werkzeuge/testbetrieb/telefon.sh`.
+
+**Anlass.** Getestet werden muss auf dem Telefon. Im eduroam sehen sich Mac
+und Telefon nicht, und das iPhone verlangt HTTPS, damit die App ohne Netz
+startet und auf den Home-Bildschirm kommt. Ein Server der Einrichtung mit
+Anmeldung (M2) steht bis zum Test in der Poststelle nicht bereit.
+
+**Verworfen.**
+* Hotspot des iPhone: geht ohne fremden Dienst, aber nur über HTTP, also ohne
+  Start ohne Netz. Bleibt die Notlösung, falls Tailscale ausfällt.
+* Die App ohne Server auf dem Telefon: Nummernkreis, Historie, Suche und
+  Auswertung ein zweites Mal im Browser, Daten ohne Sicherung. Widerspricht
+  E02.
+* `tailscale funnel`: stellte die App ins offene Internet. Das Skript schaltet
+  Funnel ab, falls er an ist.
+
+**Preis.**
+* Ein Konto bei Tailscale. Der Dienst kennt die verbundenen Geräte, nicht die
+  Inhalte: Die Verbindung ist Ende zu Ende verschlüsselt, auch wenn sie über
+  seine Vermittlungsrechner läuft. Die Adresse samt Name des Mac steht in
+  einem öffentlichen Zertifikatsprotokoll.
+* Die feste Kennung aus E19 gilt jetzt für jedes Gerät im eigenen Tailnet.
+  Deshalb dürfen dort nur die eigenen Geräte sein, und es gilt weiter: nur
+  Testsendungen.
+
+**Zurückzunehmen, wenn.** Ein Server mit Anmeldung nach `docs/BETRIEB.md`
+bereitsteht, ein fremdes Gerät ins Tailnet kommen soll oder echte Postdaten
+erfasst werden sollen.
 

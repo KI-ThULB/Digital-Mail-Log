@@ -131,6 +131,40 @@ werkzeuge/testbetrieb/entfernen.sh --alles  # nach Rückfrage auch ~/Postbuch-Te
 Die installierte App in Chrome entfernt man über `chrome://apps`, Rechtsklick →
 „Aus Chrome entfernen“.
 
+## Auf dem Telefon
+
+Im eduroam erreicht das Telefon den Mac nicht. Der Weg führt über ein privates
+Netz mit Tailscale (E21). Die App bekommt dort eine HTTPS-Adresse und läuft auf
+dem iPhone vollständig, auch ohne Netz und vom Home-Bildschirm.
+
+**Einmalig einrichten**
+
+1. Tailscale auf dem Mac installieren (Mac App Store oder tailscale.com) und
+   anmelden. Auf dem iPhone die App „Tailscale“ aus dem App Store, mit
+   **demselben Konto** anmelden.
+2. In der Verwaltung von Tailscale (login.tailscale.com) unter **DNS**
+   „MagicDNS“ und „HTTPS Certificates“ einschalten. Fragt das Skript danach,
+   führt der angezeigte Link dorthin.
+3. Am Mac: `werkzeuge/testbetrieb/telefon.sh`. Es nennt die Adresse, etwa
+   `https://mein-mac.tail1234.ts.net/`.
+4. Am iPhone Tailscale einschalten, die Adresse in Safari öffnen, beim ersten
+   Aufruf einige Sekunden warten (das Zertifikat wird ausgestellt). Dann
+   Teilen → „Zum Home-Bildschirm“.
+
+Die Freigabe bleibt über Neustarts bestehen. Ausschalten mit
+`werkzeuge/testbetrieb/telefon.sh aus`, nachsehen mit `… status`.
+
+**Zu beachten**
+
+* Nur eigene Geräte ins Tailnet. Jedes Gerät dort schreibt als die feste
+  Kennung (E19).
+* Nie `tailscale funnel`. Das Skript schaltet ihn ab, falls er an ist.
+* Der Mac muss wach und Tailscale verbunden sein. Fällt die Verbindung aus,
+  sammelt die App auf dem Telefon Einträge in ihrer Warteschlange und
+  überträgt sie später.
+* Mac und iPhone schreiben in dieselbe Datenbank, die Sicherung erfasst beide.
+* Spracheingabe gibt es auf dem iPhone nicht (E20), Live Text und Kamera schon.
+
 ## Wenn etwas klemmt
 
 | Was | Was zu tun ist |
@@ -139,4 +173,6 @@ Die installierte App in Chrome entfernt man über `chrome://apps`, Rechtsklick �
 | Server startet nach der Anmeldung nicht | `launchctl print gui/$(id -u)/de.thulb.postbuch.test` zeigt Zustand und letzten Exit-Code. |
 | Port 8000 belegt | Ein Entwicklungsserver aus dem Arbeitsordner läuft noch. Beenden, der Agent startet dann von selbst. |
 | Fassung in der App stimmt nicht | App neu laden. Hilft das nicht: Chrome DevTools → Application → Service Workers → „Unregister“, neu laden. |
+| Telefon erreicht die App nicht | Am iPhone Tailscale an? Am Mac `werkzeuge/testbetrieb/telefon.sh status`. Steht dort nichts: `telefon.sh` erneut. |
+| Zertifikatsfehler am iPhone | HTTPS Certificates in der Tailscale-Verwaltung einschalten, dann `telefon.sh` erneut und eine Minute warten. |
 | Protokoll wird groß | `server.log` wächst ohne Grenze, im Testbetrieb um wenige Zeilen am Tag. Bei Bedarf leeren mit `: > ~/Postbuch-Test/protokoll/server.log`. |

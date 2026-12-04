@@ -390,6 +390,44 @@ class BrowserFlow(unittest.TestCase):
             )
         self.assertEqual(self.errors, [])
 
+    def test_neue_fassung_meldet_sich_oben_auch_beim_zurueckholen(self):
+        """Anlass: Am Mac kam die Meldung nicht, solange das App-Fenster neben
+        dem Terminal sichtbar blieb und nur wieder angeklickt wurde. Und als
+        schmaler Streifen unter der Kopfleiste war sie leicht zu übersehen.
+
+        Jetzt fragt die App auch beim Zurückholen in den Vordergrund nach, und
+        die Meldung steht als erste Zeile in der mitlaufenden Kopfleiste.
+        """
+        from unittest import mock
+
+        import postbuch.api
+
+        page = self.page
+        page.goto(self.base)
+        page.wait_for_selector("#fassung:not(:empty)")
+        self.assertTrue(page.is_hidden("#fassung-hinweis"))
+        with mock.patch.object(postbuch.api, "__version__", "98.0.0-test"):
+            page.evaluate("window.dispatchEvent(new Event('focus'))")
+            page.wait_for_selector("#fassung-hinweis:not([hidden])")
+        lage = page.eval_on_selector(
+            "#fassung-hinweis",
+            """(e) => ({ inKopf: Boolean(e.closest('header.topbar')),
+                         oben: e.getBoundingClientRect().top,
+                         breite: e.getBoundingClientRect().width,
+                         fenster: window.innerWidth })""",
+        )
+        self.assertTrue(lage["inKopf"])
+        self.assertLessEqual(lage["oben"], 1)
+        self.assertEqual(round(lage["breite"]), lage["fenster"])
+        # Auch nach dem Scrollen bleibt sie oben stehen.
+        page.click("#neu")
+        page.mouse.wheel(0, 2000)
+        page.wait_for_timeout(200)
+        self.assertLessEqual(
+            page.eval_on_selector("#fassung-hinweis", "(e) => e.getBoundingClientRect().top"), 1
+        )
+        self.assertEqual(self.errors, [])
+
     def test_unplausibles_sendungsdatum_wird_angemerkt_nicht_abgewiesen(self):
         """Anlass: ein vertipptes Jahr fiel erst in der Auswertung auf."""
         from datetime import date, timedelta

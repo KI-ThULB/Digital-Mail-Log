@@ -50,7 +50,7 @@ Dann im Arbeitsordner:
 werkzeuge/testbetrieb/einrichten.sh
 ```
 
-Am Ende steht `Server läuft: {… "version": "0.3.1"}`. Die Fassung steht auch
+Am Ende steht `Server läuft: {… "version": "0.3.2"}`. Die Fassung steht auch
 unten in der App.
 
 **In Chrome installieren.** `http://127.0.0.1:8000/` öffnen. In der
@@ -77,8 +77,12 @@ erreichbar, nach dem Anmelden arbeitete sie ohne Neustart weiter.
    neue Fassungsnummer erneuert der Service Worker seine Zwischenspeicher nicht.
 2. `werkzeuge/testbetrieb/einrichten.sh` (oder `einrichten.sh <Commit>`).
    Vorher wird automatisch gesichert. Daten, Fotos und `rollen.json` bleiben.
-3. In der offenen App erscheint „Neue Fassung verfügbar – neu laden“. Vorher
-   eine angefangene Sendung speichern.
+3. In der offenen App erscheint ganz oben ein orangefarbener Balken „Neue
+   Fassung verfügbar“ mit dem Knopf „Neu laden“. Vorher eine angefangene
+   Sendung speichern. Die App fragt nach, sobald ihr Fenster wieder sichtbar
+   wird oder in den Vordergrund kommt, sonst stündlich. Fassungen bis 0.3.1
+   fragten nur beim Sichtbarwerden nach: Blieb das Fenster neben dem Terminal
+   sichtbar, kam die Meldung erst nach Minimieren (⌘M) und Wiederherstellen.
 
 **Zurück auf den vorigen Stand.** Der vorige Code liegt in
 `~/Postbuch-Test/app.vorher/EINGERICHTET.txt` mit seinem Commit. Diesen Commit

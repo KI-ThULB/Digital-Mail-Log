@@ -19,6 +19,8 @@
   --fehler-flaeche: #fdeaea;
   --eingang: #1b5e8c;
   --ausgang: #7a4510;
+  /* Kräftiges Orange mit weißer Schrift, Kontrast 5,2 : 1, in hell und dunkel gleich. */
+  --fassung: #c2410c;
   --radius: 12px;
   --schatten: 0 1px 2px rgb(22 33 31 / 8%), 0 4px 12px rgb(22 33 31 / 5%);
   --tap: 46px;
@@ -89,6 +91,33 @@ body {
   padding-top: calc(10px + env(safe-area-inset-top));
   background: var(--papier);
   border-bottom: 1px solid var(--linie);
+}
+
+/* Meldung über eine neue Fassung: erste Zeile der Kopfleiste, randlos über
+ * die ganze Breite. Sie läuft mit der Leiste mit und bleibt so sichtbar,
+ * wohin auch gescrollt wird. */
+.fassung-banner {
+  order: -1;
+  /* Die Leiste hat 16 px Innenabstand je Seite, das Banner geht darüber hinaus. */
+  flex: 0 0 calc(100% + 32px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: calc(-10px - env(safe-area-inset-top)) -16px 0;
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+  background: var(--fassung);
+  color: #fff;
+  font-size: 1rem;
+}
+.fassung-banner button {
+  background: #fff;
+  color: var(--fassung);
+  border: none;
+  font-weight: 700;
+  min-height: var(--tap);
+  padding: 0 20px;
 }
 
 .topbar__title { display: flex; flex-direction: column; }

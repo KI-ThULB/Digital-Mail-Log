@@ -23,6 +23,12 @@
     <a class="skip" href="#hauptbereich">Zum Inhalt springen</a>
 
     <header class="topbar">
+      <!-- Ganz oben in der mitlaufenden Kopfleiste und kräftig gefärbt: als
+           schmaler Streifen unter der Leiste wurde die Meldung übersehen. -->
+      <div id="fassung-hinweis" class="fassung-banner" role="status" aria-live="polite" hidden>
+        <span><strong>Neue Fassung verfügbar.</strong> Bitte die angefangene Sendung erst speichern.</span>
+        <button id="fassung-neu-laden" type="button">Neu laden</button>
+      </div>
       <div class="topbar__title">
         <strong>Digitales Postbuch</strong>
         <span id="kennung" class="muted"></span>
@@ -34,11 +40,6 @@
     </header>
 
     <div id="hinweis" class="banner banner--warn" role="status" aria-live="polite" hidden></div>
-    <!-- Eigener Streifen, damit andere Hinweise ihn nicht verdrängen. -->
-    <div id="fassung-hinweis" class="banner banner--info" role="status" aria-live="polite" hidden>
-      Neue Fassung verfügbar –
-      <button id="fassung-neu-laden" class="ghost" type="button">neu laden</button>
-    </div>
 
     <main id="hauptbereich" tabindex="-1">
       <!-- ---------------------------------------------------------------- -->

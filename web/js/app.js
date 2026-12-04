@@ -1997,6 +1997,11 @@ function wireFassung() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') fassungNachfragen();
   });
+  // Am Mac bleibt das App-Fenster oft neben dem Terminal sichtbar und wird
+  // nur wieder angeklickt. Das ist kein Sichtbarwerden, und die Meldung kam
+  // erst nach Minimieren und Wiederherstellen. Deshalb auch beim Zurückholen
+  // in den Vordergrund nachsehen.
+  window.addEventListener('focus', fassungNachfragen);
   setInterval(fassungNachfragen, 60 * 60 * 1000);
 }
 

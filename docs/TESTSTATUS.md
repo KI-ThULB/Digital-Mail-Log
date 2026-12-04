@@ -13,8 +13,8 @@ Stand 04.12.2026.
 | Sicherheit nach OWASP (`tests/test_sicherheit.py`) | 36 | bestanden |
 | Chaos: Server und Warteschlange im Browser (`tests/test_chaos.py`) | 3 | bestanden |
 | Adressparser, Postleitzahlprüfung, Portokorpus, Bildvorbereitung, Sendungsdatum (`tests/js/`) | 81 | bestanden |
-| Oberfläche im Browser (`tests/test_oberflaeche.py`) | 24 | bestanden |
-| **Summe** | **236** | **bestanden** |
+| Oberfläche im Browser (`tests/test_oberflaeche.py`) | 25 | bestanden |
+| **Summe** | **237** | **bestanden** |
 | Chaos-Lauf (`werkzeuge/chaos.py`), siehe unten | 10 Runden | ohne Befund |
 
 Umgebung des Laufs: Linux, Python 3.13.18, Node 22.23.5, gunicorn 27.0.1,
@@ -24,7 +24,7 @@ Bauumgebung prüft zusätzlich Python 3.11 und Node 20. Der Umfang vom
 und Node 24.11.1 durch. Die neuen Prüfstrecken sind auf dem Mac noch nicht
 gelaufen. Nachtrag 03.12.2026: Der Umfang von 230 Prüfungen und ein
 Chaos-Lauf mit internem Server liefen auf macOS 27.2 mit Python 3.13.8,
-Node 24.11.1 und gunicorn 27.0.1 durch. Nachtrag 04.12.2026: 236 Prüfungen
+Node 24.11.1 und gunicorn 27.0.1 durch. Nachtrag 04.12.2026: 237 Prüfungen
 auf demselben Mac.
 
 ## Was dabei nachgewiesen wurde
@@ -484,3 +484,16 @@ gelten die Punkte in `docs/BETRIEB.md`, Abschnitt 8.
     Nachgestellt mit erfundenen Anschriften im Aufbau der fünf echten
     Lesungen in `tests/js/adressen.test.mjs`, der Hinweis im Browser in
     `tests/test_oberflaeche.py`. Fassung 0.3.1.
+32. **Die Meldung über eine neue Fassung kam am Mac nicht.** Nach der
+    Aktualisierung der Test-App auf 0.3.1 blieb sie aus. Die App fragte nur
+    nach, wenn ihr Fenster wieder sichtbar wurde, und stündlich. Ein Fenster,
+    das neben dem Terminal sichtbar bleibt und nur wieder angeklickt wird,
+    war die ganze Zeit sichtbar und löste nichts aus. Erst Minimieren und
+    Wiederherstellen brachte die Meldung. Jetzt fragt die App auch beim
+    Zurückholen in den Vordergrund nach. Außerdem war die Meldung als
+    schmaler Streifen unter der Kopfleiste leicht zu übersehen. Sie steht
+    jetzt als kräftig orangefarbener Balken in der ersten Zeile der
+    mitlaufenden Kopfleiste und bleibt beim Scrollen sichtbar. Nachgestellt
+    in `tests/test_oberflaeche.py`: neue Fassung auf dem Server, nur das
+    Ereignis „Fenster im Vordergrund“, dann Lage oben über die ganze Breite,
+    auch nach dem Scrollen. Fassung 0.3.2.

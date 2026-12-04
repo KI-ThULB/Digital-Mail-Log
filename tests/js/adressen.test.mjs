@@ -24,6 +24,8 @@ import {
   parseVermischt,
   parseSeite,
   zerlegeEinzeiler,
+  strasseWirktVerlesen,
+  anschriftHinweise,
 } from '../../web/js/adressen.js';
 
 test('Postleitzahlzeile in verschiedenen Schreibweisen', () => {
@@ -633,4 +635,80 @@ test('Sechs Ziffern vor dem Ort bleiben eine Postleitzahlzeile', () => {
   assert.equal(p.street, 'Beispielstraße 39');
   // Eine bloße sechsstellige Zahl ist keine.
   assert.equal(matchPostalLine('683304'), null);
+});
+
+// Befund 31: Brief im Fensterumschlag, Anschrift in Schreibmaschinenschrift,
+// darüber eine Bezugszeile und eine Personalnummer, ganz oben klein die
+// Absenderangabe. Mit der Kamera aufgenommen und das ganze Fenster markiert.
+// Die Rohtexte folgen im Aufbau den echten Lesungen, die Angaben sind erfunden.
+test('Fenster markiert: verlesene Absenderzeile wird nicht zur Organisation', () => {
+  const p = parseSeite(
+    'VCF = RBTEIUNG BEISPIE LindEnstra S SET\n104711 .\n\n123456780001 .\n' +
+      '| Erika Musterfrau )\nAhornbergstraße 14 ©\n\n/ 07749 Jena |',
+  );
+  assert.equal(p.organisation, '');
+  assert.equal(p.person, 'Erika Musterfrau');
+  assert.equal(p.street, 'Ahornbergstraße 14');
+  assert.equal(p.address, 'Erika Musterfrau\nAhornbergstraße 14\n07749 Jena');
+  assert.ok(p.notes.some((n) => n.includes('Absenderangabe')));
+});
+
+test('Fenster markiert: Störzeichen am Rand der Zeilen fallen weg', () => {
+  const p = parseSeite(
+    'TER ADteNUNG BEISPIELe = Lindenstralse 28;\n104711\n12345678-0001\n' +
+      "Erika Musterfrau\n' b Ahornbergstraße 14\n5 07749 Jena",
+  );
+  assert.equal(p.organisation, '');
+  assert.equal(p.person, 'Erika Musterfrau');
+  assert.equal(p.street, 'Ahornbergstraße 14');
+  assert.equal(p.postalCode, '07749');
+  assert.equal(p.city, 'Jena');
+
+  const q = parseSeite(
+    'ETF = ABKENUAG BEISPIHE LindEnstralse ZT, *\n104711 ©\n\n/ 12345678—-0001 }\n' +
+      '‘ Erika Musterfrau 3\n| Ahornbergstraße 14 5\n07749 Jena',
+  );
+  assert.equal(q.organisation, '');
+  assert.equal(q.person, 'Erika Musterfrau');
+  assert.equal(q.street, 'Ahornbergstraße 14');
+});
+
+test('Eine Organisation über dem Namen bleibt Organisation', () => {
+  // Gegenprobe: die erste Zeile ist nur dann Absenderangabe, wenn sie nach
+  // Straße oder Postleitzahl aussieht.
+  const p = parseAddress('Musterverein e.V.\nErika Musterfrau\nAhornweg 14\n07749 Jena');
+  assert.equal(p.organisation, 'Musterverein e.V.');
+  assert.equal(p.person, 'Erika Musterfrau');
+  const q = parseAddress('Wohnheim Am Steiger\nErika Musterfrau\nAhornweg 14\n07749 Jena');
+  assert.equal(q.organisation, 'Wohnheim Am Steiger');
+});
+
+test('Verlesene Straße wird erkannt, echte Schreibweisen nicht', () => {
+  for (const verlesen of ['rn aße 14', 'Ahornbergstr aße 14', 'b Ahornweg 3', 'ra 14']) {
+    assert.equal(strasseWirktVerlesen(verlesen), true, verlesen);
+  }
+  for (const echt of [
+    'Am Ring 3', 'An der Au 1', 'Im Tal 2', 'Auf dem Kamp 7', 'Straße des 17. Juni 12',
+    'Rudolf-Breitscheid-Straße 4', 'Hinter der Kirche 2a', 'Postfach 10 01 41', 'Beispielweg 12-14',
+    'St. Jakobsweg 5', 'Zur alten Mühle 3',
+  ]) {
+    assert.equal(strasseWirktVerlesen(echt), false, echt);
+  }
+});
+
+// Gespeichert war beim echten Brief nur die verlesene Straße mit Postleitzahl
+// und Ort, Name und Organisation fehlten. Übernommen wurde ohne jeden Hinweis.
+test('Hinweise zu verlesener Straße und fehlendem Namen', () => {
+  const p = parseAddress('rn aße 14\n07749 Jena');
+  const nachErkennung = anschriftHinweise(p, { nachErkennung: true });
+  assert.equal(nachErkennung.length, 2);
+  assert.ok(nachErkennung[0].includes('„rn aße 14“'));
+  assert.ok(nachErkennung[1].includes('Name'));
+  // Beim Tippen zählt nur die Straße: ein Absender ohne Namen ist erlaubt.
+  assert.equal(anschriftHinweise(p).length, 1);
+  assert.deepEqual(
+    anschriftHinweise(parseAddress('Erika Musterfrau\nAhornweg 14\n07749 Jena'), { nachErkennung: true }),
+    [],
+  );
+  assert.deepEqual(anschriftHinweise(parseAddress(''), { nachErkennung: true }), []);
 });

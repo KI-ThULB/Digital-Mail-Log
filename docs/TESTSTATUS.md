@@ -1,6 +1,6 @@
 # Teststatus
 
-Stand 03.12.2026.
+Stand 04.12.2026.
 
 ## Ergebnis
 
@@ -12,9 +12,9 @@ Stand 03.12.2026.
 | Entwicklungsserver und Web-App für gunicorn (`tests/test_server.py`) | 8 | bestanden |
 | Sicherheit nach OWASP (`tests/test_sicherheit.py`) | 36 | bestanden |
 | Chaos: Server und Warteschlange im Browser (`tests/test_chaos.py`) | 3 | bestanden |
-| Adressparser, Postleitzahlprüfung, Portokorpus, Bildvorbereitung, Sendungsdatum (`tests/js/`) | 76 | bestanden |
-| Oberfläche im Browser (`tests/test_oberflaeche.py`) | 23 | bestanden |
-| **Summe** | **230** | **bestanden** |
+| Adressparser, Postleitzahlprüfung, Portokorpus, Bildvorbereitung, Sendungsdatum (`tests/js/`) | 81 | bestanden |
+| Oberfläche im Browser (`tests/test_oberflaeche.py`) | 24 | bestanden |
+| **Summe** | **236** | **bestanden** |
 | Chaos-Lauf (`werkzeuge/chaos.py`), siehe unten | 10 Runden | ohne Befund |
 
 Umgebung des Laufs: Linux, Python 3.13.18, Node 22.23.5, gunicorn 27.0.1,
@@ -24,7 +24,8 @@ Bauumgebung prüft zusätzlich Python 3.11 und Node 20. Der Umfang vom
 und Node 24.11.1 durch. Die neuen Prüfstrecken sind auf dem Mac noch nicht
 gelaufen. Nachtrag 03.12.2026: Der Umfang von 230 Prüfungen und ein
 Chaos-Lauf mit internem Server liefen auf macOS 27.2 mit Python 3.13.8,
-Node 24.11.1 und gunicorn 27.0.1 durch.
+Node 24.11.1 und gunicorn 27.0.1 durch. Nachtrag 04.12.2026: 236 Prüfungen
+auf demselben Mac.
 
 ## Was dabei nachgewiesen wurde
 
@@ -455,3 +456,31 @@ gelten die Punkte in `docs/BETRIEB.md`, Abschnitt 8.
     Vorgänge, der Test verlangt eines von beiden. In zehn Läufen kamen
     zusammen mindestens fünf solcher Fälle zustande. Danach sechs Gesamtläufe
     ohne Ausfall.
+31. **Eine verlesene Empfängeranschrift wurde ohne Hinweis übernommen.** Ein
+    Brief im Fensterumschlag, mit der Frontkamera des Mac aufgenommen. Die
+    Anschrift steht in Schreibmaschinenschrift, darüber eine Bezugszeile, eine
+    Personalnummer und ganz oben klein die Absenderangabe. Gespeichert wurde
+    als Empfänger nur „rn aße 14“ mit richtiger Postleitzahl und richtigem
+    Ort, ohne Name. Das Kamerabild war nicht gespeichert. Mit einem
+    iPhone-Foto desselben Briefs las die App den markierten Empfängerblock
+    fehlerfrei, auch verkleinert auf 560 Pixel Breite und mit deutlicher
+    Unschärfe. Bruchstücke wie gespeichert entstanden erst bei sehr starker
+    Unschärfe. Vermutlich stellte die Frontkamera auf die kurze Entfernung
+    nicht scharf, bestätigt ist das nicht. Behoben ist, was die App dabei
+    falsch machte:
+    - Eine Straße mit kleingeschriebenen Bruchstücken („rn aße“) wird jetzt
+      als verlesen benannt. Fehlen nach einer Erkennung Name und
+      Organisation, steht auch das unter der Anschrift. Geändert wird
+      nichts.
+    - War das ganze Fenster markiert, wurde die verlesene Absenderangabe in
+      zwei von vier Lesungen zur Organisation des Empfängers. Zuoberst über
+      weiteren Kopfzeilen und mit einem Straßenrest oder einer Postleitzahl
+      bleibt sie jetzt außen vor.
+    - Einzelne Zeichen vom Fensterrand fallen weg: vor der Postleitzahl
+      („5 07749 Jena“ ergab gar keine), vor der Straße, als zweite Zahl hinter
+      der Hausnummer und am Ende eines Namens. Ein einzelner Großbuchstabe
+      hinter der Hausnummer („14 S“) bleibt, weil er ein Hausnummernzusatz
+      sein kann.
+    Nachgestellt mit erfundenen Anschriften im Aufbau der fünf echten
+    Lesungen in `tests/js/adressen.test.mjs`, der Hinweis im Browser in
+    `tests/test_oberflaeche.py`. Fassung 0.3.1.

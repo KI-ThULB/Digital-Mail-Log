@@ -971,6 +971,26 @@ class BrowserFlow(unittest.TestCase):
         page.fill("#empfaenger-adresse", "Erika Musterfrau\nBeispielstr 39\n07749 Jena")
         page.wait_for_selector("#empfaenger-pruefung", state="hidden")
 
+    def test_verlesene_strasse_und_fehlender_name_werden_benannt(self):
+        """Befund 31: Von einer Anschrift in Schreibmaschinenschrift blieben
+        „rn aße 14“ und die richtige Postleitzahl. Übernommen wurde ohne jeden
+        Hinweis. Rohtext im Aufbau der echten Lesung, Angaben erfunden."""
+        page = self.page
+        page.goto(self.base)
+        page.wait_for_selector("#kennung:not(:empty)")
+        page.click("#neu")
+        self._einfuegen(page, "empfaenger", "rn aße 14\n07749 Jena")
+        page.wait_for_selector("#empfaenger-pruefung:not([hidden])")
+        hinweis = page.text_content("#empfaenger-pruefung")
+        self.assertIn("„rn aße 14“ wirkt verlesen", hinweis)
+        self.assertIn("Weder Name noch Organisation", hinweis)
+        # Nichts wurde geändert: die Prüfung schlägt vor, sie berichtigt nicht.
+        self.assertEqual(page.input_value("#empfaenger-adresse"), "rn aße 14\n07749 Jena")
+        # Von Hand berichtigt, verschwinden beide Hinweise.
+        page.fill("#empfaenger-adresse", "Erika Musterfrau\nAhornweg 14\n07749 Jena")
+        page.wait_for_selector("#empfaenger-pruefung", state="hidden")
+        self.assertEqual(self.errors, [])
+
     def test_text_einfuegen_ohne_zugriff_auf_die_zwischenablage(self):
         """Verweigert der Browser das Lesen, öffnet sich ein Feld zum Einfügen."""
         page = self.page

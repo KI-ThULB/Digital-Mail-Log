@@ -212,7 +212,10 @@ function verbindeGetrenntePostleitzahl(zeilen) {
 }
 
 /** Erkennt „07743 Jena“, „D-07743 Jena“, „CH-8001 Zürich“. */
-export function matchPostalLine(line) {
+export function matchPostalLine(zeile) {
+  // „5 07749 Jena“: ein einzelnes Zeichen vor der Postleitzahl stammt vom
+  // Fensterrand. Am echten Brief fiel die Postleitzahl deshalb ganz weg.
+  const line = (zeile || '').replace(/^\S\s+(?=\d{5}[\s-]*\p{L})/u, '');
   // „07743 Jena“, aber auch „07743Jena“: auf einem echten Umschlag stand das
   // Leerzeichen nicht, und die Erkennung erfindet keines.
   const german =
@@ -241,9 +244,17 @@ export function matchPostalLine(line) {
 export function matchStreetLine(line) {
   const box = line.match(/^post(?:fach|schliessfach|schließfach)\s*([\d\s]{2,})$/i);
   if (box) return { street: `Postfach ${box[1].replace(/\s+/g, ' ').trim()}`, isPostBox: true };
-  const withNumber = line.match(/^(.+?)\s+(\d+\s*[a-zA-Z]?(?:\s*[-/]\s*\d+\s*[a-zA-Z]?)?)$/);
+  // „b Ahornweg 14“: ein einzelner Buchstabe vor dem Straßennamen ist ein
+  // Erkennungsrest vom Fensterrand, kein Teil der Straße.
+  const ohneRest = line.replace(/^\p{L}\s+(?=\p{Lu}\p{L}{2})/u, '');
+  const withNumber = ohneRest.match(/^(.+?)\s+(\d+\s*[a-zA-Z]?(?:\s*[-/]\s*\d+\s*[a-zA-Z]?)?)$/);
   if (!withNumber) return null;
-  const name = withNumber[1].trim();
+  let name = withNumber[1].trim();
+  let nummer = withNumber[2];
+  // „Ahornweg 14 5“: eine zweite Zahl hinter der Hausnummer ist ebenfalls ein
+  // Rest vom Rand. Die Hausnummer ist die erste.
+  const nachgestellt = name.match(/^(.*\p{L}{3}.*?)\s+(\d+\s*[a-zA-Z]?)$/u);
+  if (nachgestellt) [, name, nummer] = nachgestellt;
   if (/^\d/.test(name) || name.length < 2) return null;
   // Ein Straßenname enthält mindestens ein richtiges Wort. Ohne diese Prüfung
   // liest die Erkennung „J U 8 1 k“ aus einem Strichcode als „Straße J U 8“.
@@ -255,7 +266,7 @@ export function matchStreetLine(line) {
     /str\.?$/i.test(name) ||
     words.length <= 4;
   if (!looksLikeStreet) return null;
-  return { street: `${name} ${withNumber[2].replace(/\s*([-/])\s*/g, '$1')}`, isPostBox: false };
+  return { street: `${name} ${nummer.replace(/\s*([-/])\s*/g, '$1')}`, isPostBox: false };
 }
 
 function stripSalutation(line) {
@@ -584,6 +595,30 @@ export function parseVermischt(text) {
   };
 }
 
+/**
+ * Sieht eine Kopfzeile nach einer verlesenen Absenderangabe aus?
+ *
+ * Erhalten bleibt beim Verlesen meist ein Stück des Straßennamens
+ * („LindEnstralse“) oder die Postleitzahl. In einem Namen oder einer
+ * Organisation über der Anschrift steht beides selten.
+ */
+function wirktWieAbsenderzeile(zeile) {
+  if (/(^|\D)\d{5}(\D|$)/.test(zeile)) return true;
+  return normalise(zeile)
+    .split(' ')
+    .some((wort) => /^[a-z]{3,}str/.test(wort));
+}
+
+/**
+ * Nimmt am Ende eines Namens ein einzelnes Zeichen weg, das vom Rand des
+ * markierten Bereichs stammt: „Erika Musterfrau 3“, „Erika Musterfrau )“.
+ * Eine Klammer, die im Namen geöffnet wurde, bleibt.
+ */
+function ohneRandzeichen(zeile) {
+  if (/\)$/.test(zeile) && zeile.includes('(')) return zeile;
+  return zeile.replace(/\s+(?:\d|[^\p{L}\p{N}\s])$/u, '');
+}
+
 function leeresErgebnis() {
   return {
     person: '', organisation: '', street: '', postalCode: '', city: '', country: '',
@@ -652,6 +687,15 @@ export function parseAddress(text) {
   const kopfGanz = rest.slice(0, streetIndex === -1 ? upper : streetIndex);
   const head = kopfGanz.slice(-KOPFZEILEN);
   const uebergangen = kopfGanz.length - head.length;
+  // Die Absenderangabe des Fensterumschlags ist die kleinste Schrift im
+  // Fenster und wird oft so verlesen, dass ``splitReturnLine`` sie nicht mehr
+  // erkennt. Am echten Brief stand sie dann als Organisation beim Empfänger.
+  // Steht sie zuoberst über weiteren Kopfzeilen und trägt noch eine Straße
+  // oder Postleitzahl, gehört sie nicht zum Empfänger.
+  if (uebergangen === 0 && head.length >= 2 && wirktWieAbsenderzeile(head[0])) {
+    head.shift();
+    notes.push('Eine verlesene Zeile zuoberst sah nach der Absenderangabe des Fensterumschlags aus und blieb außen vor.');
+  }
 
   // Ein Block gilt als verankert, wenn Postleitzahl oder Straße gefunden wurden.
   // Nur dann ist eine nicht eingeordnete Zeile plausibel ein Organisationsname –
@@ -680,8 +724,9 @@ export function parseAddress(text) {
       organisationLines.push(line);
       kopfzeilen.push(line);
     } else if (looksLikePerson(line)) {
-      personLines.push(ohneAnrede);
-      kopfzeilen.push(ohneAnrede);
+      const name = ohneRandzeichen(ohneAnrede);
+      personLines.push(name);
+      kopfzeilen.push(name);
     } else if (verankert && istLesbar(line) && !istFremdzeile(line)) {
       organisationLines.push(line);
       kopfzeilen.push(line);
@@ -985,4 +1030,58 @@ export function ersetzePostleitzahl(text, plz) {
       return `${plz} ${treffer.city}`.trim();
     })
     .join('\n');
+}
+
+/** Kleingeschriebene Wörter, die in Straßennamen regulär vorkommen. */
+const KLEINWOERTER = new Set([
+  'an', 'am', 'auf', 'aus', 'bei', 'beim', 'der', 'die', 'das', 'dem', 'den', 'des',
+  'im', 'in', 'hinter', 'ober', 'unter', 'unterm', 'über', 'vor', 'vorm', 'zum',
+  'zur', 'zu', 'und', 'von', 'vom', 'alte', 'alten', 'alter', 'neue', 'neuen',
+  'neuer', 'obere', 'oberen', 'untere', 'unteren', 'kleine', 'kleinen', 'große',
+  'großen', 'hohe', 'hohen', 'lange', 'langen',
+]);
+
+/**
+ * Wirkt eine Straße verlesen?
+ *
+ * Anlass: Am echten Brief wurde aus einer Straße in Schreibmaschinenschrift
+ * „rn aße 14“. Postleitzahl und Ort stimmten, die Prüfung gegen die
+ * Ortstabelle war zufrieden, und die Bruchstücke wurden ohne Hinweis
+ * übernommen. In deutschen Straßennamen beginnen nur Verhältnis- und
+ * Geschlechtswörter klein („An der Au“, „Zur alten Mühle“). Ein anderes
+ * kleingeschriebenes Wort ist fast immer ein Rest einer Lesung.
+ */
+export function strasseWirktVerlesen(strasse) {
+  const text = (strasse || '').trim();
+  if (!text || /^post(fach|schlie)/i.test(text)) return false;
+  const name = text.replace(/\s+\d[\d\s/a-zA-Z-]*$/, '').trim();
+  return name
+    .split(/[\s-]+/)
+    .filter(Boolean)
+    .some((wort) => /^\p{Ll}/u.test(wort) && !KLEINWOERTER.has(wort.toLowerCase()));
+}
+
+/**
+ * Hinweise zu einer zerlegten Anschrift, die nicht die Postleitzahl betreffen.
+ *
+ * Geändert wird nichts, die Hinweise sagen nur, wo genauer hinzusehen ist.
+ * Der fehlende Name zählt nur direkt nach einer Erkennung: von Hand darf ein
+ * Absender auch nur aus Straße und Ort bestehen.
+ *
+ * @returns {string[]}
+ */
+export function anschriftHinweise(zerlegt, { nachErkennung = false } = {}) {
+  const hinweise = [];
+  if (zerlegt?.street && strasseWirktVerlesen(zerlegt.street)) {
+    hinweise.push(`Die Straße „${zerlegt.street}“ wirkt verlesen. Bitte am Umschlag prüfen.`);
+  }
+  if (
+    nachErkennung &&
+    (zerlegt?.street || zerlegt?.postalCode) &&
+    !zerlegt.person &&
+    !zerlegt.organisation
+  ) {
+    hinweise.push('Weder Name noch Organisation erkannt. Bitte am Umschlag prüfen und ergänzen.');
+  }
+  return hinweise;
 }

@@ -22,6 +22,7 @@ import {
   zerlegeEinzeiler,
   ersetzeOrt,
   ersetzePostleitzahl,
+  anschriftHinweise,
 } from './adressen.js';
 import { ladeTabelle, pruefeAnschrift } from './plz.js';
 import { parsePostage, displayPostage } from './porto.js';
@@ -1419,19 +1420,36 @@ function pruefeSeite(seite, { nachErkennung = false } = {}) {
   const bereich = $(`${seite}-pruefung`);
   const feld = $(`${seite}-adresse`);
   const zerlegt = parseAddress(feld.value);
+  // Verlesene Straße, fehlender Name: Hinweise, die zu jedem Ergebnis der
+  // Postleitzahlprüfung hinzukommen. Anlass war ein Brief, bei dem „rn aße 14“
+  // mit richtiger Postleitzahl ohne jeden Hinweis übernommen wurde.
+  // Name und Organisation stehen auch in eigenen Feldern, nicht nur in der
+  // Anschrift. Gefüllt zählt, wo immer sie stehen.
+  const gesamt = {
+    ...zerlegt,
+    person: zerlegt.person || $(`${seite}-name`).value.trim(),
+    organisation: zerlegt.organisation || $(`${seite}-org`).value.trim(),
+  };
+  const zusatz = anschriftHinweise(gesamt, { nachErkennung }).map((text) =>
+    el('span', { class: 'pruefung__zusatz', text }),
+  );
+  const zeige = (...knoten) => {
+    const alle = [...knoten, ...zusatz];
+    bereich.replaceChildren(...alle);
+    bereich.hidden = !alle.length;
+  };
 
   // Straße ohne Postleitzahl direkt nach einer Erkennung: auf Paketetiketten
   // steht die Postleitzahl des Empfängers oft groß und abgesetzt vom übrigen
   // Block und fällt beim Markieren heraus. Sagen statt schweigen.
   if (nachErkennung && zerlegt.street && !zerlegt.postalCode) {
-    bereich.replaceChildren(
+    zeige(
       el('span', {
         text:
           'Postleitzahl und Ort fehlen. Auf Paketetiketten stehen sie oft groß und ' +
           'abgesetzt vom übrigen Block – bitte mitmarkieren oder von Hand ergänzen.',
       }),
     );
-    bereich.hidden = false;
     return;
   }
 
@@ -1439,28 +1457,25 @@ function pruefeSeite(seite, { nachErkennung = false } = {}) {
   const { status, vorschlag, kandidaten, zuLang } = urteil;
 
   if (status === 'unbekannt' || status === 'stimmt') {
-    bereich.hidden = true;
-    bereich.replaceChildren();
+    zeige();
     return;
   }
 
   // Mehrere passende Postleitzahlen: benennen, nichts anbieten. Welche von
   // ihnen stimmt, steht auf dem Umschlag und sonst nirgends.
   if (status === 'plz-mehrdeutig') {
-    bereich.replaceChildren(
+    zeige(
       el('span', {
         text:
           `Die Postleitzahl ${zerlegt.postalCode} passt nicht zu „${zerlegt.city}“. ` +
           `Dorthin gehören ${kandidaten.join(', ')} – bitte am Umschlag prüfen.`,
       }),
     );
-    bereich.hidden = false;
     return;
   }
 
   if (!vorschlag) {
-    bereich.hidden = true;
-    bereich.replaceChildren();
+    zeige();
     return;
   }
 
@@ -1482,7 +1497,7 @@ function pruefeSeite(seite, { nachErkennung = false } = {}) {
         `${vorschlag} dagegen schon – eine Ziffer Unterschied. Vermutlich wurde die Zahl verlesen.`,
   }[status];
 
-  bereich.replaceChildren(
+  zeige(
     el('span', { text }),
     el('button', {
       type: 'button',
@@ -1496,7 +1511,6 @@ function pruefeSeite(seite, { nachErkennung = false } = {}) {
       },
     }),
   );
-  bereich.hidden = false;
 }
 
 /** Unterhalb dieser Zuversicht muss das Ergebnis für sich sprechen. */

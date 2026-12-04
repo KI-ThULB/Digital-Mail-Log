@@ -84,6 +84,9 @@ eine App auf dem Bildschirm. Andere Browser bieten das auf dem iPhone nicht an.
    **„Weimar übernehmen“** setzt ihn ein. Steht dort ein Widerspruch, schauen
    Sie bitte auf den Umschlag: es kann auch die Postleitzahl falsch gelesen
    sein. Das Nachschlagen geschieht auf dem Gerät; es wird nichts abgefragt.
+   Ein gelber Balken erscheint auch, wenn die Straße verlesen wirkt oder weder
+   Name noch Organisation erkannt wurden. Dann bitte am Umschlag nachsehen und
+   ergänzen.
 7. **Vorschläge prüfen.** Falsches überschreiben, Fehlendes ergänzen. Was leer
    blieb, war nicht lesbar — das ist in Ordnung. Fehlt eine Seite ganz, lässt sie
    sich mit **„nur diese Seite“** einzeln nachfotografieren.
@@ -156,6 +159,7 @@ schief angesehen; das Verfahren ist genau dafür gebaut.
 |---|---|
 | „Keine lokale Texterkennung“ | Von Hand erfassen, weitermachen. Bitte melden. |
 | „nichts Sicheres gelesen“ | Bereich enger um die Anschrift markieren und erneut erkennen. Hilft das nicht: von Hand erfassen. |
+| Unter der Anschrift: „Die Straße … wirkt verlesen“ oder „Weder Name noch Organisation erkannt“ | Die Erkennung hat nur Bruchstücke gelesen, oft bei unscharfem Bild oder Schreibmaschinenschrift. Nur den Adressblock markieren und neu erkennen, sonst von Hand berichtigen. |
 | Kamera geht nicht auf | App schließen und neu öffnen. Hilft das nicht: melden, von Hand erfassen. |
 | „Eintrag wurde zwischenzeitlich geändert“ | Jemand anderes hat denselben Eintrag bearbeitet. Zurück, neu laden, Änderung noch einmal machen. |
 | „Die Anmeldung ist abgelaufen“ | Seite neu laden und anmelden. Die erfassten Sendungen liegen weiter auf dem Gerät und gehen danach hinaus. |
